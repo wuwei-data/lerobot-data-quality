@@ -366,6 +366,22 @@ def _quantile(values: list[float], q: float) -> float | None:
     return round(float(np.percentile(vals, q)), 4)
 
 
+def _summarize(items: list[dict]) -> dict:
+    """把若干条片段指标压成一行：分位数都按「片段」为单位算，不是按帧。"""
+    return {
+        "clips": len(items),
+        "frames": int(sum(r["frames"] for r in items)),
+        "pen_rel_p50": _quantile([r["penetration_rel"] for r in items], 50),
+        "pen_rel_max": _quantile([r["penetration_rel"] for r in items], 100),
+        "contact_p50": _quantile([(r["contact_left"] + r["contact_right"]) / 2 for r in items], 50),
+        "slip_p50": _quantile([r["slip_p50"] for r in items], 50),
+        "slip_c50": _quantile([r["slip_p95"] for r in items], 50),
+        "slip_c95": _quantile([r["slip_p95"] for r in items], 95),
+        "slip_max": _quantile([r["slip_max"] for r in items], 100),
+        "flight_p50": _quantile([r["flight_ratio"] for r in items], 50),
+    }
+
+
 def sweep(root: Path, urdf: Path, sole_offset: float, contact_thresh: float,
           workers: int) -> dict:
     """扫一个目录下所有 MotionDecode CSV，按顶层类别汇总。"""
@@ -391,29 +407,70 @@ def sweep(root: Path, urdf: Path, sole_offset: float, contact_thresh: float,
     for r in ok:
         groups.setdefault(r["category"], []).append(r)
 
-    def summarize(items: list[dict]) -> dict:
-        return {
-            "clips": len(items),
-            "frames": int(sum(r["frames"] for r in items)),
-            "pen_rel_p50": _quantile([r["penetration_rel"] for r in items], 50),
-            "pen_rel_max": _quantile([r["penetration_rel"] for r in items], 100),
-            "contact_p50": _quantile([(r["contact_left"] + r["contact_right"]) / 2 for r in items], 50),
-            "slip_p50": _quantile([r["slip_p50"] for r in items], 50),
-            "slip_c50": _quantile([r["slip_p95"] for r in items], 50),
-            "slip_c95": _quantile([r["slip_p95"] for r in items], 95),
-            "slip_max": _quantile([r["slip_max"] for r in items], 100),
-            "flight_p50": _quantile([r["flight_ratio"] for r in items], 50),
-        }
-
     return {
         "root": str(root),
         "n_files": len(files),
         "n_ok": len(ok),
         "n_failed": len(bad),
         "failures": [{"path": r["path"], "error": r["error"]} for r in bad],
-        "overall": summarize(ok),
-        "categories": {k: summarize(v) for k, v in sorted(groups.items())},
+        "overall": _summarize(ok),
+        "categories": {k: _summarize(v) for k, v in sorted(groups.items())},
         "clips": ok,
+    }
+
+
+def load_lerobot_container(root: Path, limits_path: Path) -> list[tuple[int, object]]:
+    """LeRobot v3 容器（MotionDecode 36 通道）→ 每个 episode 一条 MotionClip。
+
+    observation.state 的列序与 MotionDecode 宽表一致（adapters/motiondecode 按 CSV
+    列序拼接），dof 段顺序与 config/g1_29dof_limits.json 的 joints 键序相同，
+    所以这里按位置还原通道名，不猜语义。
+    """
+    import pandas as pd
+    from verticals.gait_unit.motion import MotionClip
+
+    files = sorted((root / "data").glob("*/*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"{root}/data 下没有 parquet")
+    frames = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    if "observation.state" not in frames.columns:
+        raise ValueError(f"{root.name} 没有 observation.state")
+    joints = list(json.loads(limits_path.read_text(encoding="utf-8"))["joints"])
+    names = ["root_pos_x(m)", "root_pos_y(m)", "root_pos_z(m)",
+             "root_rot_w", "root_rot_x", "root_rot_y", "root_rot_z"]
+    names += [f"dof_{j}(rad)" for j in joints]
+
+    out: list[tuple[int, object]] = []
+    for ep, sub in frames.groupby("episode_index", sort=True):
+        sub = sub.sort_values("frame_index")
+        state = np.stack([np.asarray(x, dtype=np.float64) for x in sub["observation.state"]])
+        if state.shape[1] != len(names):
+            raise ValueError(f"episode {ep} 通道数 {state.shape[1]} != {len(names)}")
+        fps = 120.0
+        info = root / "meta" / "info.json"
+        if info.is_file():
+            fps = float(json.loads(info.read_text(encoding="utf-8")).get("fps") or 120.0)
+        out.append((int(ep), MotionClip(fps=fps, channel_names=tuple(names), channels=state)))
+    return out
+
+
+def check_lerobot(root: Path, urdf: Path, limits_path: Path, sole_offset: float,
+                  contact_thresh: float) -> dict:
+    """逐 episode 回放一个 LeRobot 容器（episode 之间不拼，避免接缝处假跳变）。"""
+    model, qpos_addr, _, feet, _ = compile_model(urdf)
+    limits = load_limits(limits_path)
+    rows = []
+    for ep, clip in load_lerobot_container(root, limits_path):
+        m = _clip_metrics(clip, model, qpos_addr, feet, sole_offset, contact_thresh)
+        ch = check_channels(clip, limits)
+        m["frames_over_limit"] = int(sum(r["frames_below"] + r["frames_above"] for r in ch))
+        rows.append({"path": f"{root.name}#ep{ep:03d}", "ok": True, "category": f"ep{ep:03d}", **m})
+    return {
+        "root": str(root), "n_files": len(rows), "n_ok": len(rows), "n_failed": 0,
+        "failures": [],
+        "overall": _summarize(rows),
+        "categories": {r["category"]: _summarize([r]) for r in rows},
+        "clips": rows,
     }
 
 
@@ -455,6 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limits", default=str(DEFAULT_LIMITS))
     ap.add_argument("--motion", help="MotionDecode 宽表 CSV（120 fps）")
     ap.add_argument("--sweep", help="递归回放一个目录下所有 CSV，按顶层目录分类汇总")
+    ap.add_argument("--lerobot", help="回放一个 LeRobot v3 容器（MotionDecode 36 通道），逐 episode 汇总")
     ap.add_argument("--workers", type=int, default=1, help="--sweep 的进程数")
     ap.add_argument("--fps", type=float, default=None, help="覆盖数据里的帧率")
     ap.add_argument("--sole-offset", type=float, default=DEFAULT_SOLE_OFFSET,
@@ -476,6 +534,19 @@ def main(argv: list[str] | None = None) -> int:
     if not urdf.is_file():
         print(f"URDF 不存在: {urdf}", file=sys.stderr)
         return 2
+
+    if args.lerobot:
+        res = check_lerobot(Path(args.lerobot), urdf, limits_path, args.sole_offset,
+                            args.contact_thresh)
+        print(f"容器：{Path(args.lerobot).name}  {res['n_ok']} 个 episode")
+        over = [r for r in res["clips"] if r["frames_over_limit"]]
+        print(f"通道越限的 episode：{len(over)}/{res['n_ok']}")
+        print_sweep_table(res)
+        if args.json:
+            Path(args.json).write_text(json.dumps(res, ensure_ascii=False, indent=2, default=str),
+                                       encoding="utf-8")
+            print(f"结果 -> {args.json}")
+        return 0
 
     if args.sweep:
         res = sweep(Path(args.sweep), urdf, args.sole_offset, args.contact_thresh,
