@@ -2,13 +2,13 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-584%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-638%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
 面向机器人模仿学习的数据治理引擎。它不训练模型，回答三个问题：这份数据能不能训、怎么修、修完值多少。
 
-输入本地 LeRobot 数据集（v3.0 / v2.1 布局：parquet + mp4，可选点云），输出清洗后的数据集、逐 episode 报告与可复核队列。源数据严格只读，仓库不含训练代码。
+输入本地 LeRobot 数据集（v3.0 / v2.1 布局：parquet + mp4，可选点云），输出清洗后的数据集、逐 episode 报告与可复核队列。源数据严格只读，仓库不含训练代码；训练侧只提供数据供给层（索引 + 组批 + 预取读取），不引入 torch 依赖。
 
 ## 量化结果（光捕第二产线）
 
@@ -46,6 +46,7 @@
 - 可扩展：`adapters/`（ROS Bag / FZMotion / MotionDecode）与 `verticals/gait_unit/`（光捕第二产线）同主线零依赖；适配器只把异构数据读成帧表，缺陷统一交下游规则裁决
 - 闭环评估：Kaggle 上训 SmolVLA 做 A/B 对照，最小修复臂优于完整清洗臂（同 epoch −0.021，t=−5.45），多 seed 复验 −0.0199 ± 0.0023；窗口级 DiD（−0.046，t=−3.76）说明被 drop 的窗口仍携带可学习信号，处置政策据此改为 repair-not-drop
 - 规模权衡：结构错位（多段 take、视频窗口漂移、时间轴/索引不一致）在小数据集上默认 repair 以保住多样性；总帧数超过 `defaults.scale_policy` 阈值（默认 100 万帧）时改判 drop，因为重编码的算力开销与 PTS 偏移风险随规模放大
+- 训练侧供给：清洗产物可直接压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`data/libero`（27.3 万帧）实测 62k → 1.48M 帧/秒，解压字节 264.8 MB → 53.4 MB，见[训练侧供给](#训练侧供给)
 
 ![架构动图](docs/architecture.gif)
 
@@ -122,6 +123,12 @@ docker run --rm -v /path/to/dataset:/data:ro -v /path/to/outputs:/outputs \
 
 ```bash
 python benchmarks/bench_pointcloud.py --dataset data/gym_xarm_pointcloud --workers 8
+```
+
+训练侧供给的吞吐/内存对比可用 `tools/benchmark_supply.py` 复跑（四种读法共用同一份乱序计划）：
+
+```bash
+python tools/benchmark_supply.py --dataset data/libero --batch-frames 1024 --epochs 3 --cache-row-groups 64
 ```
 
 ## 分布式演进（为什么没上 Spark / Ray）
