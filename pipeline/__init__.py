@@ -7,4 +7,5 @@ from __future__ import annotations
 
 __version__ = "1.1.0"
 
-__all__ = ["loader", "validator", "config", "policy", "reporter", "cleaner", "visualizer"]
+__all__ = ["loader", "validator", "config", "policy", "reporter", "cleaner",
+           "visualizer", "lineage"]

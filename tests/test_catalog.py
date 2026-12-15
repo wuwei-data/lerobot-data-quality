@@ -86,5 +86,7 @@ def test_dataset_frames_view(tmp_path: Path, outputs: Path):
 
 def test_register_is_idempotent(outputs: Path):
     conn = connect(outputs)
-    assert register(conn, outputs) == ["reviews", "reports", "ledger"]
+    # 血缘视图由 catalog 从产物推导后注册，同样计入返回值；重复注册不得重复建
+    assert register(conn, outputs) == ["reviews", "reports", "ledger",
+                                       "lineage_nodes", "lineage_edges"]
     assert conn.execute("select count(*) from reviews").fetchone()[0] == 3

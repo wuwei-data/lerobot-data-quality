@@ -22,6 +22,10 @@ DuckDB 可以直接原地读这些格式，不需要 ETL、不需要起服务，
     reports <- **/quality_report*.json
     ledger  <- **/*ledger*.jsonl
     frames  <- <dataset>/**/*.parquet（惰性扫描，用到哪列选哪列）
+    lineage_nodes / lineage_edges <- 由 pipeline.lineage 从上述产物推导出的血缘图
+
+血缘与前三者不同：它没有对应的文件，是从产物关系推导出来的，所以用 Arrow 表
+挂在连接上。对调用方没有区别，仍然是一条 SQL 就能 join。
 
 duckdb 是可选依赖（pip install lerobot-data-quality[catalog]），不装不影响主链路。
 """
@@ -29,6 +33,7 @@ duckdb 是可选依赖（pip install lerobot-data-quality[catalog]），不装�
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Iterable
@@ -98,7 +103,63 @@ def register(
                 f"({_sql_paths([str(root / '**' / '*.parquet')])}, union_by_name=true, filename=true)"
             )
             created.append("frames")
+
+    created.extend(_register_lineage(conn, roots, dataset))
     return created
+
+
+def _register_lineage(conn: Any, roots: list[Path],
+                      dataset: str | Path | None = None) -> list[str]:
+    """把血缘图挂成 lineage_nodes / lineage_edges 两个视图。
+
+    节点和边都是从产物推导出来的，没有对应文件，所以走 Arrow 表注册。
+    attrs 是多层字典、每类节点字段还不一样，压平成 JSON 字符串，检索时用
+    `json_extract_string(attrs_json, '$.status')` 取；固定列单独留出来给过滤用。
+    """
+    from pipeline import lineage as lineage_mod  # 延迟导入：避免 catalog 与 lineage 循环依赖
+
+    try:
+        import pyarrow as pa
+    except ImportError:  # pragma: no cover - pyarrow 是主依赖，缺失说明环境不完整
+        LOG.warning("没有 pyarrow，跳过血缘视图")
+        return []
+
+    graph = lineage_mod.build(roots, datasets=[dataset] if dataset else None)
+    if not graph.nodes:
+        return []
+
+    node_schema = pa.schema([
+        ("node_id", pa.string()), ("kind", pa.string()), ("kind_label", pa.string()),
+        ("label", pa.string()), ("path", pa.string()), ("exists", pa.bool_()),
+        ("attrs_json", pa.string()),
+    ])
+    node_rows = [
+        {
+            "node_id": node["node_id"], "kind": node["kind"],
+            "kind_label": node["kind_label"], "label": node["label"],
+            "path": node["path"], "exists": node["exists"],
+            "attrs_json": json.dumps(node.get("attrs") or {}, ensure_ascii=False, default=str),
+        }
+        for node in graph.nodes
+    ]
+
+    kinds = {node["node_id"]: node["kind"] for node in graph.nodes}
+    edge_schema = pa.schema([
+        ("src", pa.string()), ("dst", pa.string()), ("relation", pa.string()),
+        ("src_kind", pa.string()), ("dst_kind", pa.string()),
+    ])
+    edge_rows = [
+        {"src": edge["src"], "dst": edge["dst"], "relation": edge["relation"],
+         "src_kind": kinds.get(edge["src"]), "dst_kind": kinds.get(edge["dst"])}
+        for edge in graph.edges
+    ]
+
+    # from_pylist 空列表推不出 schema，所以显式给 schema，空图也能建出空视图
+    conn.register("lineage_nodes", pa.Table.from_pylist(node_rows, schema=node_schema))
+    conn.register("lineage_edges", pa.Table.from_pylist(edge_rows, schema=edge_schema))
+    LOG.info("catalog 视图 lineage_nodes：%d 个节点 / %d 条边",
+             len(node_rows), len(edge_rows))
+    return ["lineage_nodes", "lineage_edges"]
 
 
 def _sql_paths(paths: list[str]) -> str:
@@ -142,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING,
                         format="%(levelname)s %(message)s")
     conn = connect(args.outputs, dataset=args.dataset, database=args.db)
-    views = [name for name in (*ARTIFACTS, "frames") if _has_view(conn, name)]
+    views = [name for name in (*ARTIFACTS, "frames", "lineage_nodes", "lineage_edges")
+             if _has_view(conn, name)]
     print("可用视图：")
     print(_describe(conn, views))
     if args.sql:
