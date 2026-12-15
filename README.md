@@ -161,6 +161,46 @@ lerobot-data-quality-catalog --outputs outputs --sql \
 
 视图：`reviews` / `reports` / `ledger` / `frames`（`frames` 惰性扫 parquet，可只选需要的列做 join）。duckdb 是可选依赖，不装不影响主链路。
 
+## 数据血缘
+
+每个阶段只写自己的文件，模块之间没有外键，所以「这份 `cleaned_dataset` 是哪次运行、从哪个数据集、哪一版快照来的」原来只能靠目录名猜。[pipeline/lineage.py](pipeline/lineage.py) 把这件事固定成节点表和边表：
+
+```
+采集批次 --接入--> 数据集 --质检--> 质检运行 --产出--> 报告 / 复核队列 / 清洗产物
+                                            数据集 --快照--> 版本快照 --派生--> 版本快照
+```
+
+数据全部来自已有产物（`run_summary.json` / `quality_report.json` / `ingest_ledger.jsonl` / `.lrdq/versions/*.json` / `flywheel_report.json`），不新增埋点：产物在，血缘就能重建；产物没了，血缘报断链而不是漏一条。
+
+```bash
+python -m pipeline.lineage --outputs outputs                        # 终端速览
+python -m pipeline.lineage --outputs outputs --format mermaid       # 画图
+python -m pipeline.lineage --outputs outputs ingest_work --format json
+```
+
+统计里单独给出两个缺口：**断链**（节点记录的路径已不存在）和**孤立**（产物没有上游，连数据集路径都没有）。装了 `catalog` 的话，节点和边会注册成 `lineage_nodes` / `lineage_edges` 两个视图，可以直接 SQL 查上游。模型、字段与边界见 [docs/LINEAGE.md](docs/LINEAGE.md)。
+
+## HTTP API（可选）
+
+[ui/api_server.py](ui/api_server.py) 用 FastAPI 把产物、复核队列、血缘和预检包成只读接口，启动即带 OpenAPI 文档：
+
+```bash
+pip install -e .[api]
+lerobot-data-quality-api --outputs outputs --dataset-root data --port 8080
+# http://127.0.0.1:8080/docs
+```
+
+| 接口 | 用途 |
+|---|---|
+| `GET /runs` | 运行列表，按状态 / 数据集过滤 + 分页 |
+| `GET /runs/{run_id}` | 单次运行的产物清单 |
+| `GET /runs/{run_id}/reviews` | 复核队列，按处置过滤、可只看已填行 |
+| `GET /datasets` | 数据集维度聚合 |
+| `GET /lineage` | 血缘图（`json` / `mermaid`） |
+| `POST /precheck` | 训练前门禁判定 |
+
+写操作一律留在 CLI：`--overrides` 回灌、`versions --apply` 回滚、`ingest` 入队都需要人确认，HTTP 里不做静默改写。`POST /precheck` 受 `--dataset-root` 白名单限制，不配置时直接 403，避免接口变成任意路径读取。
+
 ## 更多能力
 
 | 能力 | 说明 |
@@ -175,6 +215,8 @@ lerobot-data-quality-catalog --outputs outputs --sql \
 | 回流接入 | `python -m pipeline.ingest --inbox ./inbox --work ./ingest_work`：一批一目录，内容指纹幂等，accepted / needs_review / rejected / failed 状态机，坏批不阻断 |
 | 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象），每轮产出 `flywheel_report.json`，卡片与版本快照可绑定轮次 |
 | 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 只读视图（`pip install lerobot-data-quality[catalog]`），跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL |
+| 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
+| HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档 |
 | MuJoCo 复核 | `tools/mujoco_check_urdf.py`：URDF 编译后核对 29 关节限位与 `config/g1_29dof_limits.json` 是否一致，再按 URDF 运动学回放 MotionDecode 轨迹，给出脚底高度、穿透、接触占比、接触期滑移与腾空占比（`pip install lerobot-data-quality[mujoco]`） |
 
 ## 常用命令
@@ -270,6 +312,7 @@ CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%�
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 架构设计、权衡、编号对齐案例；§7 附全部规则与 Schema 契约 |
 | [docs/EVAL.md](docs/EVAL.md) | 全量实测记录、故障注入表、已知边界 |
 | [docs/FLYWHEEL.md](docs/FLYWHEEL.md) | 飞轮元数据、5 分钟演示脚本、Linux 定时部署 |
+| [docs/LINEAGE.md](docs/LINEAGE.md) | 数据血缘：节点/边模型、去重与遍历策略、SQL 检索、边界 |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | 与同生态质检工具的逐项对照与选型建议 |
 | [docs/POSTMORTEM.md](docs/POSTMORTEM.md) | 四次判定错误复盘（现象 → 证伪 → 修复 → 防回归） |
 | [docs/RUN_OMX_SENTRY_1.md](docs/RUN_OMX_SENTRY_1.md) | 真实数据集 omx_sentry_1 从导入到验收的完整现场 |
