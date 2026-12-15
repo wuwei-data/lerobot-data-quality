@@ -201,6 +201,41 @@ lerobot-data-quality-api --outputs outputs --dataset-root data --port 8080
 
 写操作一律留在 CLI：`--overrides` 回灌、`versions --apply` 回滚、`ingest` 入队都需要人确认，HTTP 里不做静默改写。`POST /precheck` 受 `--dataset-root` 白名单限制，不配置时直接 403，避免接口变成任意路径读取。
 
+## 训练侧供给
+
+质检链路是「扫一遍全量、逐集给结论」，训练是「反复采样、随机读、多 worker 预取」，所以 [pipeline/supply.py](pipeline/supply.py) 只复用 loader 的元数据解析，另建一层读取计划：
+
+```bash
+python -m pipeline.supply build --dataset outputs/run_1/cleaned_dataset   # 写 supply_index.json
+python -m pipeline.supply stats --dataset outputs/run_1/cleaned_dataset
+```
+
+索引先信任 `meta/episodes` 的全局行号，再用「首尾相接 + 恰好覆盖全部 data 行」校验；对不上（清洗后只重写了部分分片、手工拼接、meta 被截断）就回退逐文件扫 `episode_index`，索引里 `index_source` 标明走了哪条路。落盘只存「每集在哪、几行、视频窗口」，十万集也不过几百 KB。
+
+```python
+from pipeline.supply import TrainingIndex, PrefetchReader, plan_batches
+
+index = TrainingIndex.build("outputs/run_1/cleaned_dataset")
+reader = PrefetchReader(index, columns=["observation.state", "action"], workers=4, prefetch=4)
+for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=True, seed=0)):
+    state, action = batch.table["observation.state"], batch.table["action"]
+    print(batch.episode_indices, batch.frames, batch.io.amplification)
+```
+
+三条 IO 优化各自可关，也能单独量化：列裁剪（只读训练要的列）、行组合并（同一 row group 被多个 episode 命中只读一次）、行组 LRU 缓存 + 单飞（同一组正在读时后来的线程等结果，不重复读盘）。组批按帧预算切，单个 episode 超预算时独占一批，绝不从中间切开；打乱以分片为最小单位整块推进，避免把顺序读变成随机读。
+
+`tools/benchmark_supply.py` 用同一份乱序计划对比四种读法（`data/libero`：1693 集 / 27.3 万帧 / 377 个分片，3 个 epoch，只读 `observation.state` + `action`）：
+
+| 读法 | 帧/秒 | 解压字节 | arrow 峰值 | 读放大 |
+|---|---|---|---|---|
+| 逐集 `pandas.read_parquet`（全列） | 62k | 264.8 MB | 0.4 MB | 1.00 |
+| 逐集 pyarrow 列裁剪，仍整文件读 | 79k | 211.4 MB | 0.2 MB | 1.00 |
+| **supply（缓存 64 组）** | **1.48M** | **53.4 MB** | **3.4 MB** | 1.00 |
+| supply（缓存 512 组，跨 epoch 全命中） | 2.58M | 17.8 MB | 18.3 MB | 0.33 |
+| 全量读进内存再切 | 1.02M | 15.3 MB | 18.3 MB | 1.00 |
+
+缓存开大能换来 2.6M 帧/秒但内存随数据集涨；缓存 64 组时内存被压到 3.4 MB、吞吐仍有 19 倍差距——这就是「按分片数配缓存」这个旋钮的实际含义。
+
 ## 更多能力
 
 | 能力 | 说明 |
@@ -217,6 +252,7 @@ lerobot-data-quality-api --outputs outputs --dataset-root data --port 8080
 | 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 只读视图（`pip install lerobot-data-quality[catalog]`），跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL |
 | 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
 | HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档 |
+| 训练侧供给 | `python -m pipeline.supply`：把清洗后的数据集压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`tools/benchmark_supply.py` 给出四种读法的帧吞吐、解压字节与内存峰值对照 |
 | MuJoCo 复核 | `tools/mujoco_check_urdf.py`：URDF 编译后核对 29 关节限位与 `config/g1_29dof_limits.json` 是否一致，再按 URDF 运动学回放 MotionDecode 轨迹，给出脚底高度、穿透、接触占比、接触期滑移与腾空占比（`pip install lerobot-data-quality[mujoco]`） |
 
 ## 常用命令
