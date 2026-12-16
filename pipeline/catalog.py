@@ -27,6 +27,10 @@ DuckDB 可以直接原地读这些格式，不需要 ETL、不需要起服务，
 血缘与前三者不同：它没有对应的文件，是从产物关系推导出来的，所以用 Arrow 表
 挂在连接上。对调用方没有区别，仍然是一条 SQL 就能 join。
 
+视图只解决「怎么查」，不解决「记着」——视图随进程消失、每次都要重新扫盘。
+需要状态时用 ``--record`` 把 runs / versions / 血缘固化成表（见 pipeline.metadata），
+同一个 ``--db`` 文件既是视图的宿主也是元数据的载体：``--sql`` 可以 join 两者。
+
 duckdb 是可选依赖（pip install lerobot-data-quality[catalog]），不装不影响主链路。
 """
 
@@ -181,8 +185,8 @@ def _as_list(value: str | Path | Iterable[str | Path]) -> list[str | Path]:
 def _describe(conn: Any, views: list[str]) -> str:
     lines = []
     for view in views:
-        rows = conn.execute(f"select count(*) from {view}").fetchone()[0]
-        lines.append(f"  {view:<8} {rows:>8} 行")
+        rows = conn.execute(f"select count(*) from {view}").fetchall()
+        lines.append(f"  {view:<8} {rows[0][0]:>8} 行")
     return "\n".join(lines) or "  （没有找到可注册的产物：确认 --outputs 指向运行输出目录）"
 
 
@@ -195,6 +199,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="运行输出目录（可多个，递归查找 review_queue / quality_report / ledger）")
     parser.add_argument("--dataset", help="数据集根目录：额外注册 frames 视图（惰性扫描 parquet）")
     parser.add_argument("--db", help="持久化到 duckdb 文件（默认内存库，退出即弃）")
+    parser.add_argument("--record", nargs="+", metavar="DIR",
+                        help="把运行产物固化进元数据表（runs / versions / 血缘），可重复执行；需配合 --db")
+    parser.add_argument("--versions", metavar="DATASET",
+                        help="同时固化该数据集的版本快照（<dataset>/.lrdq/versions/*.json）")
     parser.add_argument("--sql", help="执行一条 SQL 并打印结果")
     parser.add_argument("--list", action="store_true", help="只列出视图与行数")
     parser.add_argument("--verbose", "-v", action="store_true", help="输出 DEBUG 日志")
@@ -202,6 +210,14 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING,
                         format="%(levelname)s %(message)s")
+    if args.record or args.versions:
+        if not args.db:
+            print("--record / --versions 需要 --db 指向一个文件（内存库退出即弃）")
+            return 2
+        # 先落表再建视图：同一个 duckdb 文件里，表由另一个连接创建，
+        # 后开的连接才看得到；反过来会读到旧目录快照而报「表不存在」
+        _record(args)
+        print()
     conn = connect(args.outputs, dataset=args.dataset, database=args.db)
     views = [name for name in (*ARTIFACTS, "frames", "lineage_nodes", "lineage_edges")
              if _has_view(conn, name)]
@@ -213,11 +229,27 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _record(args: argparse.Namespace) -> None:
+    """把磁盘产物固化进元数据表，打印本次写入的量。"""
+    from pipeline import metadata  # 延迟导入：不用 --record 时不碰元数据层
+
+    recorded = 0
+    with metadata.MetadataStore(args.db) as store:
+        for root in args.record or []:
+            for run_dir in metadata.discover_runs(root):
+                if metadata.record_run(store, run_dir, dataset=args.dataset) is not None:
+                    recorded += 1
+        versions = metadata.record_versions(store, args.versions) if args.versions else 0
+        counts = store.counts()
+    print(f"已固化 {recorded} 个运行、{versions} 个版本快照 -> {args.db}")
+    print("  " + "  ".join(f"{name} {rows} 行" for name, rows in counts.items()))
+
+
 def _has_view(conn: Any, name: str) -> bool:
-    row = conn.execute(
+    rows = conn.execute(
         "select count(*) from duckdb_views() where view_name = ? and not internal", [name]
-    ).fetchone()
-    return bool(row and row[0])
+    ).fetchall()
+    return bool(rows and rows[0][0])
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI 入口

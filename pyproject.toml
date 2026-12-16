@@ -34,7 +34,7 @@ viz = ["rerun-sdk>=0.20"]        # 仅 Rerun 回放（verticals.gait_unit.viewer
                                  # 可选依赖，不装不影响质检链路。安装：pip install lerobot-data-quality[viz]
 c3d = ["c3d>=0.4"]               # 仅 C3D → marker 长表转换（verticals.gait_unit.c3d_to_csv）
                                  # 需要；不装不影响其它链路。安装：pip install lerobot-data-quality[c3d]
-catalog = ["duckdb>=1.1"]        # 仅 SQL 只读 catalog（pipeline.catalog）需要；
+catalog = ["duckdb>=1.1"]        # 仅 SQL 检索与元数据表（pipeline.catalog / pipeline.metadata）需要；
                                  # 把 review_queue / 报告 / ledger 原地注册成视图，零 ETL。
                                  # 安装：pip install lerobot-data-quality[catalog]
 api = ["fastapi>=0.110", "uvicorn>=0.27"]   # 仅只读 HTTP API（ui.api_server）需要；

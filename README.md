@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-640%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-654%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -172,6 +172,19 @@ lerobot-data-quality-catalog --outputs outputs --sql \
 
 视图：`reviews` / `reports` / `ledger` / `frames`（`frames` 惰性扫 parquet，可只选需要的列做 join）。duckdb 是可选依赖，不装不影响主链路。
 
+视图只解决「怎么查」，不解决「记着」：进程退出即消失，每次都要重新扫盘。需要回答「这个数据集的最新版本是哪一版、这次清洗的血缘来自哪次运行」时，用 `--record` 把状态固化成表（[pipeline/metadata.py](pipeline/metadata.py)）：
+
+```bash
+lerobot-data-quality-catalog --outputs outputs --db outputs/metadata.duckdb \
+  --record outputs --versions data/gym_xarm_pointcloud
+lerobot-data-quality-catalog --outputs outputs --db outputs/metadata.duckdb --sql \
+  "select r.run_id, r.status, r.health_level, v.version_id
+     from runs r left join versions v on v.dataset_path = r.dataset_path
+   order by r.updated_at desc limit 5"
+```
+
+四张表：`runs`（状态 / 退出码 / episode 与帧数 / 健康等级 / 处置分布）、`versions`（父版本 / `tree_digest` / 文件数 / 字节数）、`lineage_nodes` / `lineage_edges`（按 run 归档）。写入全部是 upsert：同一个 run 重录只更新不新增，血缘按 run 整体替换，所以增量重跑可以反复执行。**事实仍在文件里，表只是索引**——删掉库重跑 `--record` 就能重建，落表失败也不会影响数据流程的退出码。
+
 ## 数据血缘
 
 每个阶段只写自己的文件，模块之间没有外键，所以「这份 `cleaned_dataset` 是哪次运行、从哪个数据集、哪一版快照来的」原来只能靠目录名猜。[pipeline/lineage.py](pipeline/lineage.py) 把这件事固定成节点表和边表：
@@ -262,7 +275,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | 修复策略学习 | `python -m pipeline.tuning` 按人工复核率给出 YAML patch，人工评审后才合并 |
 | 回流接入 | `python -m pipeline.ingest --inbox ./inbox --work ./ingest_work`：一批一目录，内容指纹幂等，accepted / needs_review / rejected / failed 状态机，坏批不阻断 |
 | 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象），每轮产出 `flywheel_report.json`，卡片与版本快照可绑定轮次 |
-| 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 只读视图（`pip install lerobot-data-quality[catalog]`），跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL |
+| 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 视图（`pip install lerobot-data-quality[catalog]`）跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL；`--record` 另把 runs / versions / 血缘固化成可写元数据表 |
 | 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
 | HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档 |
 | 训练侧供给 | `python -m pipeline.supply`：把清洗后的数据集压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`tools/benchmark_supply.py` 给出四种读法的帧吞吐、解压字节与内存峰值对照 |
@@ -348,7 +361,7 @@ python -m verticals.gait_unit.report \
 
 ```bash
 pip install -e . && pip install -r requirements-dev.txt
-python -m pytest tests      # 640 passed
+python -m pytest tests      # 654 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。
