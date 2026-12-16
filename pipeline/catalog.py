@@ -5,7 +5,7 @@
 #
 #     http://www.apache.org/licenses/LICENSE-2.0
 
-"""只读 catalog：把运行产物注册成 SQL 视图（DuckDB）。
+"""元数据检索：把运行产物注册成 SQL 视图，并把状态固化进表（DuckDB）。
 
 本项目的元数据本来就是「一堆文件」：每份 review_queue.csv、每份
 quality_report.json、ingest_ledger.jsonl，加上数据集自己的 parquet 分片。

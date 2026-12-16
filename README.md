@@ -157,7 +157,7 @@ python tools/benchmark_supply.py --dataset data/libero --batch-frames 1024 --epo
 
 判据写死：并行度不够时优先加 backend（Ray / 跨机进程池），只有当跨数据集 join、聚合超过单机内存时才重新评估 Spark。
 
-编排由 ingest 状态机 + GitHub Actions CI + cron 定时接入（[docs/FLYWHEEL.md](docs/FLYWHEEL.md)）承担；未引入 Airflow 是取舍，当前单机 CLI 已覆盖。
+编排由 ingest 状态机（cron 单轮或 `--watch` 常驻）+ GitHub Actions CI 承担；未引入 Airflow 是取舍，当前单机 CLI 已覆盖。
 
 ## 元数据检索（可选，DuckDB）
 
@@ -281,7 +281,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | 训练前预检 | `precheck(path, strict=True)` 只读拦截，有 drop 级 episode 抛 `DirtyDatasetError` |
 | 版本管理 | `python -m pipeline.versions commit / restore / log / diff`，内容寻址快照，回滚默认 dry-run |
 | 修复策略学习 | `python -m pipeline.tuning` 按人工复核率给出 YAML patch，人工评审后才合并 |
-| 回流接入 | `python -m pipeline.ingest --inbox ./inbox --work ./ingest_work`：一批一目录，内容指纹幂等，accepted / needs_review / rejected / failed 状态机，坏批不阻断 |
+| 回流接入 | `python -m pipeline.ingest --inbox ./inbox --work ./ingest_work`：一批一目录，内容指纹幂等，accepted / needs_review / rejected / failed 状态机，坏批不阻断；`--watch` 常驻扫描（只接「两次指纹一致」的稳定批次），`--replay-round` 按轮次补数（结论写进 `<ROUND>-replay`，不篡改原轮） |
 | 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象），每轮产出 `flywheel_report.json`，卡片与版本快照可绑定轮次 |
 | 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 视图（`pip install lerobot-data-quality[catalog]`）跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL；`--record` 另把 runs / versions / 血缘固化成可写元数据表 |
 | 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
