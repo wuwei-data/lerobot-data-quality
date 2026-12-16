@@ -1,14 +1,18 @@
-# LeRobot 数据质量治理流水线
+# LeRobot 训练数据平台
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-638%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-640%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-面向机器人模仿学习的数据治理引擎。它不训练模型，回答三个问题：这份数据能不能训、怎么修、修完值多少。
+面向机器人模仿学习的训练数据平台。不训练模型，负责数据侧一条完整链路：接入 → 质检 → 清洗 → 版本快照 → 检索与血缘 → 训练侧供给 → 只读服务 → 回流与训练前门禁。回答三个问题：这份数据能不能训、怎么修、修完值多少。
+
+定位是平台的数据层（治理 + 供给 + 服务），不是全栈湖仓；存储仍是本地 parquet，什么时候换引擎见「分布式演进」。
 
 输入本地 LeRobot 数据集（v3.0 / v2.1 布局：parquet + mp4，可选点云），输出清洗后的数据集、逐 episode 报告与可复核队列。源数据严格只读，仓库不含训练代码；训练侧只提供数据供给层（索引 + 组批 + 预取读取），不引入 torch 依赖。
+
+![架构动图](docs/architecture.gif)
 
 ## 量化结果（光捕第二产线）
 
@@ -46,9 +50,7 @@
 - 可扩展：`adapters/`（ROS Bag / FZMotion / MotionDecode）与 `verticals/gait_unit/`（光捕第二产线）同主线零依赖；适配器只把异构数据读成帧表，缺陷统一交下游规则裁决
 - 闭环评估：Kaggle 上训 SmolVLA 做 A/B 对照，最小修复臂优于完整清洗臂（同 epoch −0.021，t=−5.45），多 seed 复验 −0.0199 ± 0.0023；窗口级 DiD（−0.046，t=−3.76）说明被 drop 的窗口仍携带可学习信号，处置政策据此改为 repair-not-drop
 - 规模权衡：结构错位（多段 take、视频窗口漂移、时间轴/索引不一致）在小数据集上默认 repair 以保住多样性；总帧数超过 `defaults.scale_policy` 阈值（默认 100 万帧）时改判 drop，因为重编码的算力开销与 PTS 偏移风险随规模放大
-- 训练侧供给：清洗产物可直接压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`data/libero`（27.3 万帧）实测 62k → 1.48M 帧/秒，解压字节 264.8 MB → 53.4 MB，见[训练侧供给](#训练侧供给)
-
-![架构动图](docs/architecture.gif)
+- 训练侧供给：清洗产物可直接压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`data/libero`（27.3 万帧）实测 62k → 1.48M 帧/秒（对比逐集 pandas 全列读，约 24×），解压字节 264.8 MB → 53.4 MB，见[训练侧供给](#训练侧供给)
 
 ## 快速开始
 
@@ -155,6 +157,8 @@ python tools/benchmark_supply.py --dataset data/libero --batch-frames 1024 --epo
 
 判据写死：并行度不够时优先加 backend（Ray / 跨机进程池），只有当跨数据集 join、聚合超过单机内存时才重新评估 Spark。
 
+编排由 ingest 状态机 + GitHub Actions CI + 定时部署（[docs/FLYWHEEL.md](docs/FLYWHEEL.md)）承担；未引入 Airflow 是取舍，当前单机 CLI 已覆盖。
+
 ## 元数据检索（可选，DuckDB）
 
 产物都是文件（`review_queue.csv` / `quality_report.json` / `ingest_ledger.jsonl` / 数据集 parquet），[pipeline/catalog.py](pipeline/catalog.py) 用 DuckDB 把它们原地注册成只读视图，跨运行检索不需要任何 ETL：
@@ -241,7 +245,9 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | supply（缓存 512 组，跨 epoch 全命中） | 2.58M | 17.8 MB | 18.3 MB | 0.33 |
 | 全量读进内存再切 | 1.02M | 15.3 MB | 18.3 MB | 1.00 |
 
-缓存开大能换来 2.6M 帧/秒但内存随数据集涨；缓存 64 组时内存被压到 3.4 MB、吞吐仍有 19 倍差距——这就是「按分片数配缓存」这个旋钮的实际含义。
+缓存开大能换来 2.6M 帧/秒但内存随数据集涨；缓存 64 组时内存被压到 3.4 MB、吞吐仍是逐集列裁剪基线（79k 帧/秒）的 19 倍——这就是「按分片数配缓存」这个旋钮的实际含义。
+
+顺带一句：v2.1 那种 per-episode 一个小文件的布局在这里是反面教材，合并成按 row group 组织的分片，本质就是对象存储场景里的小文件治理——分片太少则读放大，太多则元数据膨胀。
 
 ## 更多能力
 
@@ -341,8 +347,8 @@ python -m verticals.gait_unit.report \
 开发与测试：
 
 ```bash
-pip install -e .[dev]
-python -m pytest tests      # 584 passed, 1 skipped
+pip install -e . && pip install -r requirements-dev.txt
+python -m pytest tests      # 640 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。
