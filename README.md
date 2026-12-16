@@ -157,7 +157,7 @@ python tools/benchmark_supply.py --dataset data/libero --batch-frames 1024 --epo
 
 判据写死：并行度不够时优先加 backend（Ray / 跨机进程池），只有当跨数据集 join、聚合超过单机内存时才重新评估 Spark。
 
-编排由 ingest 状态机 + GitHub Actions CI + 定时部署（[docs/FLYWHEEL.md](docs/FLYWHEEL.md)）承担；未引入 Airflow 是取舍，当前单机 CLI 已覆盖。
+编排由 ingest 状态机 + GitHub Actions CI + cron 定时接入（[docs/FLYWHEEL.md](docs/FLYWHEEL.md)）承担；未引入 Airflow 是取舍，当前单机 CLI 已覆盖。
 
 ## 元数据检索（可选，DuckDB）
 
