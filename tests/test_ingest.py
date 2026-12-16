@@ -22,6 +22,7 @@ from pipeline.ingest import (
     discover_batches,
     ingest_one,
     main,
+    round_records,
 )
 
 from conftest import build_dataset, smooth_episode
@@ -562,3 +563,121 @@ def test_same_round_second_batch_merges_and_delta_skips_same_round(tmp_path, mon
     assert snap["batches"] == 2
     assert {item["batch"] for item in snap["sources"]} == {"b1", "b2"}
     assert snap["previous"] is None and snap["delta"] is None
+
+
+# --------------------------------------------------------------------------- 常驻与补数
+
+
+def test_watch_defers_batch_until_stable_then_picks_up_late_arrival(tmp_path, monkeypatch):
+    """常驻模式：第一轮只登记指纹；批次落定才处理，迟到的新批下一轮接走。"""
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    _make_batch(inbox / "b1")
+    late = _make_batch(tmp_path / "staging" / "b3", episodes=3)  # 集数不同，指纹才不同
+
+    runner, calls = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+
+    waits = {"n": 0}
+
+    def fake_wait(seconds, stop):
+        waits["n"] += 1
+        if waits["n"] == 2:
+            shutil.copytree(late, inbox / "b3")   # 扫描间隙到达的新批
+        return True
+
+    monkeypatch.setattr(ingest_mod, "_wait", fake_wait)
+
+    code = main(["--inbox", str(inbox), "--work", str(tmp_path / "work"),
+                 "--watch", "--cycles", "4", "--interval", "0.01"])
+    assert code == 0
+    assert {call["batch"].name for call in calls} == {"b1", "b3"}
+    assert len(calls) == 2
+
+
+def test_watch_single_cycle_only_primes(tmp_path, monkeypatch):
+    """--cycles 1 等于一次预扫描：不处理任何批（没有「稳定」证据）。"""
+    inbox = tmp_path / "inbox"
+    _make_batch(inbox / "b1")
+
+    runner, calls = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+
+    assert main(["--inbox", str(inbox), "--work", str(tmp_path / "work"),
+                 "--watch", "--cycles", "1", "--interval", "0.01"]) == 0
+    assert calls == []
+
+
+def test_replay_round_reruns_into_new_round_as_copy(tmp_path, monkeypatch):
+    """补数写进 <ROUND>-replay，原轮快照不动，补数快照以原轮为对比基准。"""
+    inbox = tmp_path / "inbox"
+    _make_batch(inbox / "b1")
+    work = tmp_path / "work"
+    runner, calls = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+
+    assert main(["--inbox", str(inbox), "--work", str(work), "--round", "r1"]) == 0
+    assert main(["--work", str(work), "--replay-round", "r1",
+                 "--policy-version", "v4"]) == 0
+    assert len(calls) == 2            # 终态批被强制重跑
+
+    ledger = IngestLedger(work / "ingest_ledger.jsonl")
+    latest = list(ledger.latest().values())
+    # 派生指纹：补数结论另起一行，原轮记录仍在（否则第二次补数就「没有批次可补」）
+    assert len(latest) == 2
+    replay_rows = [row for row in latest if row["flywheel"]["round"] == "r1-replay"]
+    assert len(replay_rows) == 1
+    assert replay_rows[0]["flywheel"]["policy_version"] == "v4"
+    assert len(round_records(ledger, "r1")) == 1
+
+    replay_report = json.loads(
+        (work / "flywheel" / "r1-replay.json").read_text(encoding="utf-8"))
+    assert replay_report["round"] == "r1-replay"
+    assert replay_report["previous"]["round"] == "r1"
+    # 原轮快照仍在，且没有被补数结果覆盖
+    original = json.loads((work / "flywheel" / "r1.json").read_text(encoding="utf-8"))
+    assert original["round"] == "r1"
+
+    # 同一轮再补一次仍能找到批次（派生键幂等，不会把自己顶掉）
+    assert main(["--work", str(work), "--replay-round", "r1"]) == 0
+    assert len(round_records(ledger, "r1")) == 1
+
+
+def test_replay_unknown_round_returns_2(tmp_path, monkeypatch):
+    _fake, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", _fake)
+    assert main(["--work", str(tmp_path / "work"), "--replay-round", "r9"]) == 2
+
+
+def test_replay_rejects_watch_combination(tmp_path):
+    assert main(["--work", str(tmp_path / "work"), "--replay-round", "r1",
+                 "--watch"]) == 2
+
+
+def test_replay_marks_missing_source(tmp_path, monkeypatch):
+    """源批次被清理后补数不能静默跳过：沿用原指纹记 rejected，原因写明。"""
+    inbox = tmp_path / "inbox"
+    batch = _make_batch(inbox / "b1")
+    work = tmp_path / "work"
+    runner, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+
+    assert main(["--inbox", str(inbox), "--work", str(work), "--round", "r1"]) == 0
+    original = list(IngestLedger(work / "ingest_ledger.jsonl").latest().values())[0]
+    shutil.rmtree(batch)
+
+    assert main(["--work", str(work), "--replay-round", "r1"]) == 0
+    latest = list(IngestLedger(work / "ingest_ledger.jsonl").latest().values())
+    assert len(latest) == 2                       # 原始行 + 补数派生行
+    replay_row = [row for row in latest if row["flywheel"]["round"] == "r1-replay"][0]
+    assert replay_row["fingerprint"].startswith(original["fingerprint"])
+    assert replay_row["status"] == "rejected"
+    assert replay_row["reason"].startswith("补数源不可用")
+    # 原轮结论没有被这次失败改写
+    original_row = [row for row in latest if row["flywheel"]["round"] == "r1"][0]
+    assert original_row["status"] == "accepted"
+
+
+def test_status_and_inbox_are_optional_individually(tmp_path):
+    assert main([]) == 2                                  # 什么也没给
+    assert main(["--work", str(tmp_path / "work"), "--status"]) == 0

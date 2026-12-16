@@ -40,6 +40,16 @@
     python -m pipeline.ingest --inbox ./inbox --work ./ingest_work --retry-failed
     python -m pipeline.ingest --inbox ./inbox --work ./ingest_work \\
         --round r1 --policy-version v3 --collection-mode teleop
+    python -m pipeline.ingest --inbox ./inbox --work ./ingest_work --watch --interval 60
+    python -m pipeline.ingest --work ./ingest_work --replay-round r1 --policy-version v4
+
+常驻与补数（两种编排语义，都是给「长期跑」准备的）
+    --watch        按 --interval 反复扫描收件箱；只处理「两次扫描指纹一致」的批次，
+                   避免把正在拷贝的半截批次当成新批记进 ledger。Ctrl-C / SIGTERM
+                   在当前批跑完后退出，退出码按累计失败批给出。
+    --replay-round 补数：按 ledger 找出该轮的批次目录，用当前策略重跑，结论写进
+                   <ROUND>-replay（--round 可覆盖）。原轮快照不动，补数轮单独成篇
+                   并与原轮对比，这样「历史结论」不会被事后改写。
 
 目录契约
     inbox/<批次>/{meta,data,videos}   # 只读，不被本工具修改
@@ -54,13 +64,16 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -762,6 +775,240 @@ def discover_batches(inbox: Path) -> list[Path]:
     )
 
 
+def replay_targets(ledger: IngestLedger, round_id: str) -> list[Path]:
+    """补数选批：该轮 ledger 里出现过的批次目录，按批名去重排序。
+
+    补数不看收件箱——历史批次可能早已被清理，或根本不在当前收件箱里；
+    「哪一轮由哪些批构成」这件事只有 ledger 记得。
+    """
+    return [Path(str(record.get("dataset_path") or ""))
+            for record in round_records(ledger, round_id)]
+
+
+def replay_fingerprint(fingerprint: str, round_id: str) -> str:
+    """补数用派生指纹：同一份数据在新策略下的另一次处理，不该覆盖原轮记录。
+
+    派生键只由「原指纹 + 目标轮次」决定：同一轮重复补数是幂等的（同一个 key），
+    不同轮次的补数各自成行，历史结论始终可追溯——否则补数会把原轮的行改写成
+    新结论，``round_records`` 再也查不到原轮，第二次补数就「没有批次可补」了。
+    """
+    return f"{fingerprint}-{_sha1_text(round_id)[:8]}"
+
+
+class _Stabilizer:
+    """常驻模式下的「批次是否已落定」判断。
+
+    批次目录是边拷贝边出现的：第一次扫到时可能只有 meta/、data 还没进来，
+    这时算出的指纹会把不完整批次当成新批记进 ledger，等真实数据到位反而
+    因为「已定论」被跳过。要求指纹跨轮扫描保持不变，把正在拷贝的批次挡在门外。
+
+    代价是常驻模式第一轮只登记、不处理；这也意味着 ``--watch --cycles 1``
+    只做一次预扫描，不会处理任何批次。
+    """
+
+    def __init__(self, enabled: bool = True) -> None:
+        self.enabled = enabled
+        self._seen: dict[str, str] = {}
+
+    def ready(self, batch_name: str, fingerprint: str) -> bool:
+        previous = self._seen.get(batch_name)
+        self._seen[batch_name] = fingerprint
+        return (not self.enabled) or previous == fingerprint
+
+
+@dataclass
+class CycleResult:
+    """一轮扫描的处理结果；常驻模式下每轮一个。"""
+
+    processed: int = 0
+    skipped: int = 0
+    failed: int = 0
+    run_records: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _process_targets(
+    targets: list[Path],
+    args: argparse.Namespace,
+    *,
+    work: Path,
+    queue_root: Path,
+    ledger: IngestLedger,
+    latest: dict[str, dict[str, Any]],
+    flywheel_defaults: dict[str, Any],
+    force: bool,
+    stabilizer: _Stabilizer | None = None,
+    replay_fingerprints: dict[str, str] | None = None,
+    replay_round: str | None = None,
+) -> CycleResult:
+    """逐个批次跑质检并写 ledger / 队列指针；单批失败只累加计数，不抛出。
+
+    args 里的 --limit / --retry-failed / --dry-run / 子进程参数直接透传：
+    这是 CLI 内部的编排函数，参数解析只在 build_parser 里做一次。
+    """
+    result = CycleResult()
+    replay_fingerprints = replay_fingerprints or {}
+
+    for batch in targets:
+        if args.limit is not None and result.processed >= args.limit:
+            break
+
+        batch_error: Exception | None = None
+        try:
+            fingerprint = batch_fingerprint(batch)
+        except (OSError, ValueError) as exc:
+            # 指纹算不出来通常意味着目录结构不合法（最常见是缺 meta/）。
+            # 补数时优先沿用 ledger 里的原指纹：这样「同一批补数失败」会更新
+            # 原记录，而不是凭空多出一个 invalid- 的新批次。
+            fingerprint = replay_fingerprints.get(batch.name) or (
+                "invalid-" + _sha1_text(batch.name)[:12]
+            )
+            batch_error = exc
+
+        if replay_round:
+            # 派生指纹：补数结论另起一行，原轮记录保持原样
+            fingerprint = replay_fingerprint(fingerprint, replay_round)
+
+        if stabilizer is not None and not stabilizer.ready(batch.name, fingerprint):
+            LOG.debug("批次 %s 还在写入（指纹变化），下一轮再处理", batch.name)
+            continue
+
+        previous = latest.get(fingerprint)
+        if not force and previous:
+            status = str(previous.get("status"))
+            if status in FINAL_STATUSES:
+                print(f"  [skip] {batch.name}: 已处理为 {status}（--force 可重跑）")
+                result.skipped += 1
+                continue
+            if status == "failed" and not args.retry_failed:
+                print(f"  [skip] {batch.name}: 上次失败，--retry-failed 可重试")
+                result.skipped += 1
+                continue
+
+        if args.dry_run:
+            if batch_error is not None:
+                print(f"  [would-reject] {batch.name}: {batch_error}")
+            else:
+                action = "reprocess" if previous else "process"
+                previous_label = f"（上次 {previous.get('status')}）" if previous else ""
+                print(f"  [would-{action}] {batch.name} {fingerprint[:8]}{previous_label}")
+            continue
+
+        flywheel_meta = resolve_flywheel_meta(batch, flywheel_defaults)
+
+        if batch_error is not None:
+            reason = (f"补数源不可用: {batch_error}" if replay_fingerprints
+                      else f"批结构不合法: {batch_error}")
+            record = LedgerRecord(
+                fingerprint=fingerprint, batch=batch.name, status="rejected",
+                dataset_path=str(batch.resolve()), reason=reason,
+                flywheel=flywheel_meta,
+            )
+            ledger.append(record)
+            write_pointer(queue_root, record.as_dict())
+            latest[fingerprint] = record.as_dict()
+            result.run_records.append(record.as_dict())
+            result.processed += 1
+            print(f"  [rejected] {batch.name}: {reason}")
+            continue
+
+        record = ingest_one(
+            batch,
+            fingerprint=fingerprint,
+            work_root=work,
+            queue_root=queue_root,
+            ledger=ledger,
+            config=args.config,
+            on_review=args.on_review,
+            workers=args.workers,
+            with_plots=args.with_plots,
+            force=force,
+            timeout=args.timeout,
+            flywheel=flywheel_meta,
+        )
+        result.processed += 1
+        latest[fingerprint] = record
+        result.run_records.append(record)
+        if record["status"] == "failed":
+            result.failed += 1
+        print(f"  [{record['status']}] {batch.name}: {record['reason']}")
+
+    return result
+
+
+def _stop_flag_scope(enabled: bool):
+    """常驻模式下的优雅退出信号作用域：把当前批次跑完再停，不打断子进程。
+
+    Ctrl-C 会被解释成 KeyboardInterrupt 直接掀桌子，导致当前批产物半截、
+    flywheel 快照不更新；改成置位标志后由循环自己收尾。
+
+    退出时恢复原处理器：``main()`` 会被测试或上层脚本在自己进程里调用，
+    留下一个只置位、无人消费的 SIGINT 处理器等于把调用方的 Ctrl-C 吃掉。
+    """
+    return _stop_flag_context(enabled)
+
+
+@contextlib.contextmanager
+def _stop_flag_context(enabled: bool):
+    flag = threading.Event()
+    if not enabled:
+        yield None
+        return
+
+    saved: dict[int, Any] = {}
+
+    def _handle(signum: int, _frame: Any) -> None:
+        LOG.info("收到信号 %s：当前批次处理完后退出", signum)
+        flag.set()
+
+    for name in ("SIGINT", "SIGTERM"):
+        sig = getattr(signal, name, None)
+        if sig is None:  # pragma: no cover - 部分平台没有 SIGTERM
+            continue
+        try:
+            saved[sig] = signal.getsignal(sig)
+            signal.signal(sig, _handle)
+        except (ValueError, OSError):  # pragma: no cover - 非主线程
+            continue
+    try:
+        yield flag
+    finally:
+        for sig, handler in saved.items():
+            try:
+                signal.signal(sig, handler)
+            except (ValueError, OSError):  # pragma: no cover
+                continue
+
+
+def _wait(seconds: float, stop: threading.Event) -> bool:
+    """分片等待，让信号能在 1 秒内被响应；返回 False 表示收到退出信号。"""
+    deadline = time.monotonic() + max(0.0, seconds)
+    while time.monotonic() < deadline:
+        if stop.is_set():
+            return False
+        time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+    return not stop.is_set()
+
+
+def _write_round_report(
+    work: Path, ledger: IngestLedger, records: list[dict[str, Any]], round_id: str | None
+) -> None:
+    """写本轮飞轮快照（同一轮多次接入时按整轮聚合，而不是只看本次记录）。"""
+    if not records:
+        return
+    report_records = records
+    if round_id:
+        same_round = round_records(ledger, round_id)
+        if same_round:
+            report_records = same_round
+    report = build_flywheel_report(
+        report_records, round_id=round_id,
+        previous=load_previous_round_report(work, exclude_round=round_id),
+    )
+    path = write_flywheel_report(work, report)
+    print(f"飞轮报告: {path}（{report['batches']} 批 / {report['episodes']} ep"
+          f" / 干预 {len(report['interventions'])} 条）")
+
+
 def _setup_logging(verbose: bool) -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -795,8 +1042,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="lerobot-data-quality-ingest",
         description="批量接入：收件箱每批跑一次质检，按 accepted/needs_review/rejected/failed 入队",
     )
-    ap.add_argument("--inbox", required=True,
-                    help="收件箱根目录：每个子目录 = 一份完整 LeRobot 数据集 = 一个批次")
+    ap.add_argument("--inbox", default=None,
+                    help="收件箱根目录：每个子目录 = 一份完整 LeRobot 数据集 = 一个批次"
+                         "（--replay-round / --status 时可不填）")
     ap.add_argument("--work", default="ingest_work",
                     help="每批独立 output_dir 的根目录（不能位于 inbox 内）")
     ap.add_argument("--ledger", default=None, help="ledger 路径（默认 <work>/ingest_ledger.jsonl）")
@@ -810,6 +1058,15 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--timeout", type=float, default=None, help="单批流水线超时秒数")
     ap.add_argument("--force", action="store_true", help="无视 ledger 已定论的状态，全部重跑")
     ap.add_argument("--retry-failed", action="store_true", help="重跑上次失败的批")
+    ap.add_argument("--watch", action="store_true",
+                    help="常驻模式：按 --interval 反复扫描收件箱，接入新到达的批次")
+    ap.add_argument("--interval", type=float, default=60.0,
+                    help="--watch 的扫描间隔秒数（默认 60）")
+    ap.add_argument("--cycles", type=int, default=0,
+                    help="--watch 下最多扫描几轮后退出（0=常驻；1 只做一次预扫描）")
+    ap.add_argument("--replay-round", default=None, metavar="ROUND",
+                    help="补数：把该轮 ledger 里的批次按当前策略重跑，写进 <ROUND>-replay"
+                         "（--round 可覆盖目标轮次）；与 --watch 互斥")
     ap.add_argument("--round", default=None,
                     help="本轮轮次标识（如 r1），作为各批默认值写入 ledger 与飞轮报告")
     ap.add_argument("--policy-version", default=None,
@@ -828,149 +1085,125 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     _setup_logging(args.verbose)
 
-    inbox = Path(args.inbox).expanduser()
-    if not inbox.is_dir():
+    if not args.inbox and not args.replay_round and not args.status:
+        print("需要 --inbox（补数用 --replay-round，查状态用 --status）", file=sys.stderr)
+        return 2
+    if args.replay_round and args.watch:
+        # 补数是一次性追平动作，常驻里再夹补数会让「哪一轮在跑」变得不可解释
+        print("--replay-round 与 --watch 互斥：先补数追平，再启动常驻", file=sys.stderr)
+        return 2
+
+    inbox = Path(args.inbox).expanduser() if args.inbox else None
+    if inbox is not None and not inbox.is_dir():
         print(f"收件箱不存在或不是目录: {inbox}", file=sys.stderr)
         return 2
 
     work = Path(args.work).expanduser()
-    inbox_resolved = inbox.resolve()
-
     ledger_path = Path(args.ledger).expanduser() if args.ledger else work / "ingest_ledger.jsonl"
     queue_root = Path(args.queue).expanduser() if args.queue else work / "queue"
     # 产物路径落在 inbox 内，会被下一轮当成新批次；ledger 与 queue 同样要拦
-    for label, path in (("--work", work), ("--ledger", ledger_path), ("--queue", queue_root)):
-        resolved = path.resolve()
-        if resolved == inbox_resolved or inbox_resolved in resolved.parents:
-            print(f"{label} 不能等于或位于 inbox 内部（否则产物会被当成新批次）",
-                  file=sys.stderr)
-            return 2
+    if inbox is not None:
+        inbox_resolved = inbox.resolve()
+        for label, path in (("--work", work), ("--ledger", ledger_path), ("--queue", queue_root)):
+            resolved = path.resolve()
+            if resolved == inbox_resolved or inbox_resolved in resolved.parents:
+                print(f"{label} 不能等于或位于 inbox 内部（否则产物会被当成新批次）",
+                      file=sys.stderr)
+                return 2
 
     ledger = IngestLedger(ledger_path)
 
     if args.status:
         return _print_status(ledger)
 
-    try:
-        batches = discover_batches(inbox)
-    except OSError as exc:
-        print(f"扫描收件箱失败: {exc}", file=sys.stderr)
-        return 2
-
-    if not batches:
-        print(f"收件箱为空: {inbox}")
-        return 0
-
-    latest = ledger.latest()
-    processed = skipped = failed = 0
     # 命令行只提供本轮默认值，批次根目录的 flywheel.json 优先
-    flywheel_defaults = {
+    flywheel_defaults: dict[str, Any] = {
         "round": args.round,
         "policy_version": args.policy_version,
         "collection_mode": args.collection_mode,
         "intervention_of": args.intervention_of,
     }
-    run_records: list[dict[str, Any]] = []
+    if args.replay_round:
+        # 补数必须有确定语义：跑哪一轮（--replay-round）、写进哪一轮（目标轮次）、
+        # 原轮快照动不动（不动，否则历史结论会被事后改写）。
+        target_round = args.round or f"{args.replay_round}-replay"
+        flywheel_defaults["round"] = target_round
+        if target_round == args.replay_round:
+            LOG.warning("--round 与 --replay-round 相同：补数会覆盖原轮批次结论，快照将按新结果重建")
+        print(f"补数：重跑轮次 {args.replay_round}，结论写入 {target_round}")
 
-    for batch in batches:
-        if args.limit is not None and processed >= args.limit:
-            break
+    force = args.force or bool(args.replay_round)
+    stabilizer = _Stabilizer() if args.watch else None
+    cycles = 0
+    total_failed = 0
 
-        batch_error: Exception | None = None
-        try:
-            fingerprint = batch_fingerprint(batch)
-        except (OSError, ValueError) as exc:
-            # 指纹算不出来通常意味着目录结构不合法（最常见是缺 meta/）。
-            # 用目录名兜底生成一个稳定 key，保证这条记录可审计、不会每轮重复写。
-            fingerprint = "invalid-" + _sha1_text(batch.name)[:12]
-            batch_error = exc
+    with _stop_flag_scope(args.watch) as stop:
+        while True:
+            cycles += 1
+            latest = ledger.latest()
+            replay_fingerprints: dict[str, str] = {}
 
-        previous = latest.get(fingerprint)
-        if not args.force and previous:
-            status = str(previous.get("status"))
-            if status in FINAL_STATUSES:
-                print(f"  [skip] {batch.name}: 已处理为 {status}（--force 可重跑）")
-                skipped += 1
-                continue
-            if status == "failed" and not args.retry_failed:
-                print(f"  [skip] {batch.name}: 上次失败，--retry-failed 可重试")
-                skipped += 1
-                continue
-
-        if args.dry_run:
-            if batch_error is not None:
-                print(f"  [would-reject] {batch.name}: {batch_error}")
+            if args.replay_round:
+                targets = replay_targets(ledger, args.replay_round)
+                if not targets:
+                    print(f"轮次 {args.replay_round} 在 ledger 里没有批次可补",
+                          file=sys.stderr)
+                    return 2
+                replay_fingerprints = {
+                    str(record.get("batch")): str(record.get("fingerprint"))
+                    for record in round_records(ledger, args.replay_round)
+                }
             else:
-                action = "reprocess" if previous else "process"
-                previous_label = f"（上次 {previous.get('status')}）" if previous else ""
-                print(f"  [would-{action}] {batch.name} {fingerprint[:8]}{previous_label}")
-            continue
+                try:
+                    targets = discover_batches(inbox)
+                except OSError as exc:
+                    print(f"扫描收件箱失败: {exc}", file=sys.stderr)
+                    return 2
 
-        flywheel_meta = resolve_flywheel_meta(batch, flywheel_defaults)
+            if not targets:
+                if not args.watch:
+                    print(f"收件箱为空: {inbox}")
+                    return 0
+                print(f"收件箱为空: {inbox}（常驻等待）")
 
-        if batch_error is not None:
-            record = LedgerRecord(
-                fingerprint=fingerprint, batch=batch.name, status="rejected",
-                dataset_path=str(batch.resolve()), reason=f"批结构不合法: {batch_error}",
-                flywheel=flywheel_meta,
+            result = _process_targets(
+                targets, args,
+                work=work, queue_root=queue_root, ledger=ledger, latest=latest,
+                flywheel_defaults=flywheel_defaults, force=force,
+                stabilizer=stabilizer, replay_fingerprints=replay_fingerprints,
+                replay_round=flywheel_defaults["round"] if args.replay_round else None,
             )
-            ledger.append(record)
-            write_pointer(queue_root, record.as_dict())
-            latest[fingerprint] = record.as_dict()
-            run_records.append(record.as_dict())
-            processed += 1
-            print(f"  [rejected] {batch.name}: {batch_error}")
-            continue
+            total_failed += result.failed
 
-        record = ingest_one(
-            batch,
-            fingerprint=fingerprint,
-            work_root=work,
-            queue_root=queue_root,
-            ledger=ledger,
-            config=args.config,
-            on_review=args.on_review,
-            workers=args.workers,
-            with_plots=args.with_plots,
-            force=args.force,
-            timeout=args.timeout,
-            flywheel=flywheel_meta,
-        )
-        processed += 1
-        latest[fingerprint] = record
-        run_records.append(record)
-        if record["status"] == "failed":
-            failed += 1
-        print(f"  [{record['status']}] {batch.name}: {record['reason']}")
+            counts, _ = ledger.summary()
+            print()
+            print(f"本轮处理 {result.processed} 个批，跳过 {result.skipped} 个"
+                  f"（快照: {ledger_path}）")
+            print("累计状态：" + "  ".join(
+                f"{status}={counts.get(status, 0)}" for status in STATUSES))
+            _write_round_report(
+                work, ledger, result.run_records,
+                args.round or _single_round(result.run_records),
+            )
+            if counts.get("needs_review"):
+                print(f"待复核指针: {queue_root / 'needs_review'}")
+            if result.failed:
+                # 与 main.py 的 degraded 语义一致：有批失败时不能当作本轮整体成功
+                print(f"本轮有 {result.failed} 个批失败（--retry-failed 可重试）")
 
-    counts, _ = ledger.summary()
+            if not args.watch:
+                break
+            if args.cycles and cycles >= args.cycles:
+                break
+            if stop is not None and stop.is_set():
+                break
+            LOG.info("等待 %.0fs 后扫描下一轮（Ctrl-C 退出）", args.interval)
+            if stop is not None and not _wait(args.interval, stop):
+                break
 
-    print()
-    print(f"本轮处理 {processed} 个批，跳过 {skipped} 个（快照: {ledger_path}）")
-    print("累计状态：" + "  ".join(f"{status}={counts.get(status, 0)}" for status in STATUSES))
-    if run_records:
-        # 本轮可能分多次接入（--retry-failed / --limit / 同轮补投），快照按
-        # ledger 里的「整轮」聚合，而不是只看本次运行的记录。
-        resolved_round = args.round or _single_round(run_records)
-        report_records = run_records
-        if resolved_round:
-            same_round = round_records(ledger, resolved_round)
-            if same_round:
-                report_records = same_round
-        report = build_flywheel_report(
-            report_records, round_id=resolved_round,
-            previous=load_previous_round_report(work, exclude_round=resolved_round),
-        )
-        report_path = write_flywheel_report(work, report)
-        print(f"飞轮报告: {report_path}（{report['batches']} 批 / {report['episodes']} ep"
-              f" / 干预 {len(report['interventions'])} 条）")
-    if counts.get("needs_review"):
-        print(f"待复核指针: {queue_root / 'needs_review'}")
-    if failed:
-        # 与 main.py 的 degraded 语义一致：有批失败时不能当作本轮整体成功
-        print(f"本轮有 {failed} 个批失败，退出码 6（--retry-failed 可重试）")
-        return 6
-    return 0
+    if args.watch:
+        print(f"常驻退出：共 {cycles} 轮，累计失败 {total_failed} 个批")
+    return 6 if total_failed else 0
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-662%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-669%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -318,6 +318,20 @@ python -m pipeline.ingest --inbox ./inbox --work ./ingest_work --retry-failed
 
 想记录「这批数据属于哪一轮、喂给哪版策略」时，加 `--round r1 --policy-version v3 --collection-mode teleop`，或在批次根目录放 `flywheel.json`（批内优先）。每轮结束会写 `flywheel_report.json`，包含本轮构成、被纠正清单与相对上一轮的增量；详情与 5 分钟演示、Linux 定时部署见 [docs/FLYWHEEL.md](docs/FLYWHEEL.md)。
 
+两种长期运行方式：
+
+```bash
+# 常驻：按间隔反复扫描收件箱，接入新到达的批次
+python -m pipeline.ingest --inbox ./inbox --work ./ingest_work --watch --interval 60
+
+# 补数：把 r1 这一轮按当前策略重跑，结论写进 r1-replay
+python -m pipeline.ingest --work ./ingest_work --replay-round r1 --policy-version v4
+```
+
+**常驻**（`--watch`）只处理「两次扫描指纹一致」的批次：批次目录是边拷贝边出现的，第一次扫到时可能只有 `meta/`、`data` 还没落地，按当时指纹记进 ledger 会让真正数据到达后因「已定论」被跳过。代价是第一轮只登记不处理（`--cycles 1` 因此只做预扫描），`--cycles N` 可让守护进程跑 N 轮后自己退出。Ctrl-C / SIGTERM 会等当前批跑完再停，不会留下半截产物。
+
+**补数**（`--replay-round`）解决「策略升级后历史数据要重判」：从 ledger 里取出该轮的批次目录（不依赖收件箱，历史批次可能已被清理），强制重跑，结论写进 `<ROUND>-replay` 这个新轮次。原轮快照不动，补数轮单独成篇并以原轮为对比基准——历史结论不会被事后改写。补数用派生指纹（原指纹 + 目标轮次），所以同一轮重复补数是幂等的，不同轮次的补数各自成行。与 `--watch` 互斥：先补数追平，再启动常驻。
+
 ### BVH 光捕数据集质检
 
 递归扫描目录下所有 `*.bvh`，解析骨骼层级与逐帧运动，跑骨架/空间规则并输出 JSON：
@@ -369,7 +383,7 @@ python -m verticals.gait_unit.report \
 
 ```bash
 pip install -e . && pip install -r requirements-dev.txt
-python -m pytest tests      # 662 passed
+python -m pytest tests      # 669 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。
