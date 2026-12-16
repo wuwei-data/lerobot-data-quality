@@ -12,6 +12,13 @@
 出现「HTTP 请求悄悄改了数据」这种事后无法审计的操作。唯一的计算型接口
 `POST /precheck` 也只读数据集、不落盘。
 
+认证：配置 `--token`（或环境变量 `LRDQ_API_TOKEN`）后，除 `/health` 外的接口
+都要求 `Authorization: Bearer <token>` 或 `X-API-Key: <token>`。`/health` 免认证
+是给存活探针用的；不配 token 则完全开放，仅建议绑定 127.0.0.1。
+
+可观测：`/metrics` 输出 Prometheus 文本格式（请求计数按路由模板聚合，不用原始
+路径，避免 run_id 把标签基数打爆），另给 uptime 与索引规模两个 gauge。
+
 跑起来：
 
     pip install -e .[api]
@@ -20,7 +27,8 @@
 
 接口：
 
-    GET  /health                       服务状态与已索引的运行数
+    GET  /health                       服务状态与已索引的运行数（免认证）
+    GET  /metrics                      Prometheus 指标
     GET  /runs                         运行列表（状态/数据集过滤 + 分页）
     GET  /runs/{run_id}                单次运行的产物清单
     GET  /runs/{run_id}/reviews        复核队列（按处置过滤 + 分页）
@@ -32,15 +40,18 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import logging
+import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from pipeline import lineage as lineage_mod
@@ -49,7 +60,13 @@ from pipeline.precheck import precheck
 LOG = logging.getLogger(__name__)
 
 #: 版本号跟随 API 契约；字段增删时递增，便于调用方判断兼容性
-API_VERSION = "1.0.0"
+API_VERSION = "1.1.0"
+
+#: 免认证路径：存活探针在拿到凭据之前也必须能打
+PUBLIC_PATHS = frozenset({"/health"})
+
+#: 路由未匹配时的指标标签值（含 404，避免把任意扫描路径写进标签）
+UNMATCHED_PATH = "/__unmatched__"
 
 
 # --------------------------------------------------------------------------- 响应模型
@@ -179,6 +196,76 @@ class _RunIndex:
         return run
 
 
+# --------------------------------------------------------------------------- 认证与指标
+
+
+def _authorized(request: Request, token: str) -> bool:
+    """校验凭据：`Authorization: Bearer` 与 `X-API-Key` 二选一。
+
+    用 compare_digest 做定长比较，避免按字节短路泄露前缀。
+    """
+    header = request.headers.get("authorization", "")
+    if header[:7].lower() == "bearer ":
+        return hmac.compare_digest(header[7:].strip(), token)
+    key = request.headers.get("x-api-key", "")
+    return bool(key) and hmac.compare_digest(key, token)
+
+
+def _escape_label(value: str) -> str:
+    """Prometheus 文本格式里标签值只需转义反斜杠、双引号与换行。"""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+class _Metrics:
+    """进程内计数器：按 (方法, 路由模板, 状态码) 累计请求数。
+
+    用路由模板而不是原始路径做标签：`/runs/{run_id}` 会随运行数无限膨胀，
+    而 `/runs/20261216-101500-1234` 这种标签一旦进 TSDB 就再也删不掉。
+    进程内计数在重启后归零，这是刻意的——跨重启的持久化交给 Prometheus 自己算。
+
+    请求分布在线程池里（FastAPI 把同步端点丢到 threadpool），所以读写都持锁。
+    """
+
+    def __init__(self) -> None:
+        self._counts: dict[tuple[str, str, int], int] = {}
+        self._lock = threading.Lock()
+        self.started_at = time.monotonic()
+
+    def record(self, method: str, path: str, status: int) -> None:
+        with self._lock:
+            key = (method, path, status)
+            self._counts[key] = self._counts.get(key, 0) + 1
+
+    def render(self, *, runs_indexed: int, precheck_enabled: bool,
+               auth_required: bool) -> str:
+        with self._lock:
+            snapshot = sorted(self._counts.items())
+        lines = [
+            "# HELP lrdq_api_requests_total 按路由模板与状态码累计的请求数",
+            "# TYPE lrdq_api_requests_total counter",
+        ]
+        for (method, path, status), count in snapshot:
+            lines.append(
+                f'lrdq_api_requests_total{{method="{_escape_label(method)}",'
+                f'path="{_escape_label(path)}",status="{status}"}} {count}'
+            )
+        lines += [
+            "# HELP lrdq_api_uptime_seconds 进程启动至今的秒数",
+            "# TYPE lrdq_api_uptime_seconds gauge",
+            f"lrdq_api_uptime_seconds {time.monotonic() - self.started_at:.3f}",
+            "# HELP lrdq_api_runs_indexed 当前索引到的运行数",
+            "# TYPE lrdq_api_runs_indexed gauge",
+            f"lrdq_api_runs_indexed {runs_indexed}",
+            "# HELP lrdq_api_precheck_enabled 预检接口是否开放（1/0）",
+            "# TYPE lrdq_api_precheck_enabled gauge",
+            f"lrdq_api_precheck_enabled {int(precheck_enabled)}",
+            "# HELP lrdq_api_auth_required 是否要求 API 凭据（1/0）",
+            "# TYPE lrdq_api_auth_required gauge",
+            f"lrdq_api_auth_required {int(auth_required)}",
+        ]
+        return "\n".join(lines) + "\n"
+
+
 # --------------------------------------------------------------------------- 路径白名单
 
 
@@ -234,17 +321,45 @@ def create_app(
     *,
     dataset_roots: list[str | Path] | None = None,
     index_ttl: float = 5.0,
+    api_token: str | None = None,
 ) -> FastAPI:
-    """装配 FastAPI 应用。拆成函数是为了测试能直接拿到 app，不走 uvicorn。"""
+    """装配 FastAPI 应用。拆成函数是为了测试能直接拿到 app，不走 uvicorn。
+
+    ``api_token`` 为空表示不启用认证（本机开发/CI）；配置后除 ``/health`` 外
+    全部接口都要凭据。
+    """
     roots = [Path(p).expanduser() for p in _as_list(outputs)]
     allowed = [Path(p).expanduser().resolve() for p in (dataset_roots or [])]
     index = _RunIndex(roots, ttl=index_ttl)
+    token = (api_token or "").strip() or None
+    metrics = _Metrics()
 
     app = FastAPI(
         title="lerobot-data-quality API",
         version=API_VERSION,
         description="机器人训练数据的运行产物、复核队列、血缘与训练前预检（只读）",
     )
+
+    @app.middleware("http")
+    async def guard_and_count(request: Request, call_next):
+        """一个中间件同时管两件事：先认证，再计数。
+
+        放在中间件而不是依赖注入：以后新增的接口默认就受保护，不会有人漏加依赖；
+        404 与 401 也会被计数，排障时能看到「谁在扫接口」。
+        """
+        if token and request.url.path not in PUBLIC_PATHS \
+                and not _authorized(request, token):
+            response = JSONResponse(
+                {"detail": "缺少或无效的 API 凭据"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        else:
+            response = await call_next(request)
+        route = request.scope.get("route")
+        metrics.record(request.method, getattr(route, "path", None) or UNMATCHED_PATH,
+                       response.status_code)
+        return response
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:
@@ -260,7 +375,22 @@ def create_app(
             "dataset_roots": [str(p) for p in allowed],
             "runs_indexed": len(runs),
             "precheck_enabled": bool(allowed),
+            "auth_required": token is not None,
         }
+
+    @app.get("/metrics")
+    def prometheus_metrics() -> PlainTextResponse:
+        """Prometheus 抓取端点（文本格式 0.0.4）。
+
+        本次抓取自身的计数在这一轮还看不到（中间件在返回后才记账），下一次抓取
+        才会出现——这是所有「自计数」指标的共同特性，不影响趋势判断。
+        """
+        return PlainTextResponse(
+            metrics.render(runs_indexed=len(index.runs()),
+                           precheck_enabled=bool(allowed),
+                           auth_required=token is not None),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
 
     @app.get("/runs", response_model=RunPage)
     def list_runs(
@@ -383,15 +513,21 @@ def main(argv: list[str] | None = None) -> int:
                         help="允许预检的根目录；不配置时 POST /precheck 关闭")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址（默认仅本机）")
     parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--token", default=os.environ.get("LRDQ_API_TOKEN", ""),
+                        help="API 访问令牌（默认读环境变量 LRDQ_API_TOKEN）；留空则关闭认证")
     parser.add_argument("--verbose", "-v", action="store_true", help="输出 DEBUG 日志")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)s %(message)s")
-    app = create_app(args.outputs, dataset_roots=args.dataset_roots)
-    LOG.info("API 已启动：http://%s:%s/docs（outputs=%s，预检白名单=%s）",
+    app = create_app(args.outputs, dataset_roots=args.dataset_roots, api_token=args.token)
+    if not args.token:
+        # 不配 token 也能用，但必须让这件事在日志里可见，避免「以为有认证」
+        LOG.warning("未启用 API 认证：任何能访问该端口的人都能读产物，仅建议绑定 127.0.0.1")
+    LOG.info("API 已启动：http://%s:%s/docs（outputs=%s，预检白名单=%s，认证=%s）",
              args.host, args.port, [str(p) for p in args.outputs],
-             [str(Path(p).resolve()) for p in args.dataset_roots] or "关闭")
+             [str(Path(p).resolve()) for p in args.dataset_roots] or "关闭",
+             "开启" if args.token else "关闭")
     # log_config=None 让 uvicorn 复用上面的 logging 配置，否则会出现两套格式
     uvicorn.run(app, host=args.host, port=args.port, log_config=None)
     return 0

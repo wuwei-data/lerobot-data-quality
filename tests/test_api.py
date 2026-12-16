@@ -246,3 +246,92 @@ def test_precheck_strict_maps_blocking_to_409(workspace, monkeypatch):
     strict = client.post("/precheck", json={"dataset_path": "gym_a", "strict": True})
     assert strict.status_code == 409
     assert strict.json()["detail"]["disposition"]["drop"] == 1
+
+
+# --------------------------------------------------------------------------- 认证
+
+
+TOKEN = "s3cret-token"
+
+
+def _secured(workspace: dict[str, Path]) -> TestClient:
+    return TestClient(create_app(workspace["outputs"], dataset_roots=[workspace["data"]],
+                                 index_ttl=0, api_token=TOKEN))
+
+
+def test_without_token_stays_open(workspace):
+    """不配 token 时保持原行为（本机开发/CI），但要在 /health 里如实声明。"""
+    client = _client(workspace)
+    assert client.get("/runs").status_code == 200
+    assert client.get("/health").json()["auth_required"] is False
+
+
+def test_token_required_but_health_stays_public(workspace):
+    """探针在拿到凭据之前必须能打 /health，所以它是唯一的免认证路径。"""
+    client = _secured(workspace)
+    denied = client.get("/runs")
+    assert denied.status_code == 401
+    assert denied.headers["www-authenticate"] == "Bearer"
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["auth_required"] is True
+
+
+def test_bearer_and_api_key_both_accepted(workspace):
+    client = _secured(workspace)
+    assert client.get("/runs", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
+    assert client.get("/runs", headers={"X-API-Key": TOKEN}).status_code == 200
+
+
+def test_wrong_token_rejected(workspace):
+    client = _secured(workspace)
+    assert client.get("/runs", headers={"X-API-Key": "nope"}).status_code == 401
+    assert client.get("/runs", headers={"Authorization": "Bearer nope"}).status_code == 401
+
+
+def test_protected_endpoints_include_post_and_docs(workspace):
+    """中间件而不是逐个依赖：新接口、POST、OpenAPI 文档默认都受保护。"""
+    client = _secured(workspace)
+    assert client.post("/precheck", json={"dataset_path": "gym_a"}).status_code == 401
+    assert client.get("/openapi.json").status_code == 401
+
+
+# --------------------------------------------------------------------------- 指标
+
+
+def test_metrics_requires_token_when_auth_enabled(workspace):
+    client = _secured(workspace)
+    assert client.get("/metrics").status_code == 401
+
+    ok = client.get("/metrics", headers={"X-API-Key": TOKEN})
+    assert ok.status_code == 200
+    assert ok.headers["content-type"].startswith("text/plain")
+    assert "lrdq_api_auth_required 1" in ok.text
+
+
+def test_metrics_count_by_route_template(workspace):
+    client = _client(workspace)
+    client.get("/runs")
+    client.get("/runs")
+    client.get("/runs/run_a")
+    client.get("/runs/missing")          # 命中路由但 404，也要计数
+    client.get("/no-such-endpoint")      # 未匹配路由归到 __unmatched__
+    text = client.get("/metrics").text
+
+    assert 'lrdq_api_requests_total{method="GET",path="/runs",status="200"} 2' in text
+    assert 'path="/runs/{run_id}",status="200"' in text
+    assert 'path="/runs/{run_id}",status="404"' in text
+    assert 'path="/__unmatched__",status="404"' in text
+    # 标签只放路由模板：具体 run_id 一旦进指标，基数会随运行数无限膨胀
+    counts = text.split("lrdq_api_uptime_seconds")[0]
+    assert "run_a" not in counts and "missing" not in counts
+
+
+def test_metrics_gauges_reflect_configuration(workspace):
+    client = _client(workspace)
+    text = client.get("/metrics").text
+    assert "lrdq_api_runs_indexed 2" in text
+    assert "lrdq_api_precheck_enabled 1" in text
+    assert "lrdq_api_auth_required 0" in text
+    assert "lrdq_api_uptime_seconds" in text

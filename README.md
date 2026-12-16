@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-654%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-662%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -211,17 +211,25 @@ python -m pipeline.lineage --outputs outputs ingest_work --format json
 ```bash
 pip install -e .[api]
 lerobot-data-quality-api --outputs outputs --dataset-root data --port 8080
+# 需要认证时：--token 或环境变量 LRDQ_API_TOKEN
+LRDQ_API_TOKEN=*** lerobot-data-quality-api --outputs outputs --port 8080
 # http://127.0.0.1:8080/docs
 ```
 
 | 接口 | 用途 |
 |---|---|
+| `GET /health` | 存活探针（免认证），返回索引规模与开关状态 |
+| `GET /metrics` | Prometheus 文本指标：按路由模板聚合的请求计数 + uptime / 索引规模 |
 | `GET /runs` | 运行列表，按状态 / 数据集过滤 + 分页 |
 | `GET /runs/{run_id}` | 单次运行的产物清单 |
 | `GET /runs/{run_id}/reviews` | 复核队列，按处置过滤、可只看已填行 |
 | `GET /datasets` | 数据集维度聚合 |
 | `GET /lineage` | 血缘图（`json` / `mermaid`） |
 | `POST /precheck` | 训练前门禁判定 |
+
+认证用中间件而不是逐个接口挂依赖：配置 `--token` 后，除 `/health` 外的接口都要 `Authorization: Bearer <token>` 或 `X-API-Key: <token>`，以后新增接口默认就受保护；`/health` 免认证是为了存活探针能在没有凭据时打进来。不配 token 时完全开放，启动日志会明确警告。
+
+指标按**路由模板**聚合（`/runs/{run_id}` 而不是具体 run_id），否则标签基数随运行数无限膨胀；未匹配路径归入 `/__unmatched__`，401/404 同样计数，排障时能看到谁在扫接口。
 
 写操作一律留在 CLI：`--overrides` 回灌、`versions --apply` 回滚、`ingest` 入队都需要人确认，HTTP 里不做静默改写。`POST /precheck` 受 `--dataset-root` 白名单限制，不配置时直接 403，避免接口变成任意路径读取。
 
@@ -277,7 +285,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象），每轮产出 `flywheel_report.json`，卡片与版本快照可绑定轮次 |
 | 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 视图（`pip install lerobot-data-quality[catalog]`）跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL；`--record` 另把 runs / versions / 血缘固化成可写元数据表 |
 | 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
-| HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档 |
+| HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档；Bearer / X-API-Key 认证 + Prometheus `/metrics` |
 | 训练侧供给 | `python -m pipeline.supply`：把清洗后的数据集压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`tools/benchmark_supply.py` 给出四种读法的帧吞吐、解压字节与内存峰值对照 |
 | MuJoCo 复核 | `tools/mujoco_check_urdf.py`：URDF 编译后核对 29 关节限位与 `config/g1_29dof_limits.json` 是否一致，再按 URDF 运动学回放 MotionDecode 轨迹，给出脚底高度、穿透、接触占比、接触期滑移与腾空占比（`pip install lerobot-data-quality[mujoco]`） |
 
@@ -361,7 +369,7 @@ python -m verticals.gait_unit.report \
 
 ```bash
 pip install -e . && pip install -r requirements-dev.txt
-python -m pytest tests      # 654 passed
+python -m pytest tests      # 662 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。
