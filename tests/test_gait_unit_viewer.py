@@ -87,6 +87,28 @@ def test_select_episode_falls_back_to_first_with_intervals():
     assert viewer.select_episode(report, "missing.bvh")["file"] == "b"
 
 
+def test_physics_tracks_ignores_nan_and_union_of_feet():
+    """色带构造是纯函数：不 import rerun；NaN 速度按 0，任一只脚接触即 1。"""
+    n = 5
+    # 左脚：0-2 接触，第 3 帧速度 NaN；右脚：2-4 接触
+    contact_l = [1, 1, 1, 0, 0]
+    contact_r = [0, 0, 1, 1, 1]
+    slip_l = [0.0, 0.1, 0.4, float("nan"), 0.0]
+    slip_r = [0.0, 0.0, 0.0, 0.35, 0.2]
+    rep = {"per_frame": {
+        "contact": {"left_ankle_roll_link": contact_l,
+                    "right_ankle_roll_link": contact_r},
+        "slip": {"left_ankle_roll_link": slip_l,
+                 "right_ankle_roll_link": slip_r},
+    }}
+    tracks = viewer.physics_tracks(rep, slip_line=0.3)
+    assert set(tracks) == {"phys/contact", "phys/slip"}
+    assert tracks["phys/contact"].tolist() == [1, 1, 1, 1, 1]
+    # 第 2 帧左脚 0.4；第 3 帧左脚 NaN 按 0 但右脚 0.35 命中；其余不超线
+    assert tracks["phys/slip"].tolist() == [0, 0, 1, 1, 0]
+    assert all(t.dtype == np.int64 and t.shape == (n,) for t in tracks.values())
+
+
 def test_load_clip_for_viewer_bvh_and_points(tmp_path: Path):
     clip, kind = viewer.load_clip_for_viewer(_write_bvh(tmp_path / "a.bvh"))
     assert kind == "bvh" and clip.n_frames == 4

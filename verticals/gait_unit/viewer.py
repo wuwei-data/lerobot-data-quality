@@ -38,6 +38,19 @@ from verticals.gait_unit.adapters import (
 )
 from verticals.gait_unit.ir import GaitClip
 from verticals.gait_unit.kinematics import fk_motion_clip, load_skeleton
+from verticals.gait_unit.motion import MotionClip
+from verticals.gait_unit.physics import (
+    DEFAULT_CONTACT_THRESH,
+    DEFAULT_LIMITS as PHYS_DEFAULT_LIMITS,
+    DEFAULT_SOLE_OFFSET,
+    DEFAULT_URDF as PHYS_DEFAULT_URDF,
+    FEET,
+    channel_names,
+    compile_model,
+    joint_names_from_limits,
+    load_lerobot_episode_states,
+    replay,
+)
 
 LOG = logging.getLogger(__name__)
 
@@ -118,6 +131,23 @@ def scalar_track(intervals: list, n_frames: int) -> np.ndarray:
     return track
 
 
+def physics_tracks(replay_result: dict, slip_line: float) -> dict[str, np.ndarray]:
+    """物理回放结果 → 逐帧 0/1 色带轨。纯函数，不依赖 rerun。
+
+    contact：任一脚接触即为 1；slip：双脚水平速度最大值超过滑移线即为 1。
+    NaN 速度按 0 处理，避免把无数据的帧误标成滑移。
+    """
+    per_frame = replay_result["per_frame"]
+    contact = np.vstack([np.asarray(per_frame["contact"][n]).astype(bool) for n in FEET]).any(axis=0)
+    slip = np.vstack([
+        np.asarray(per_frame["slip"][n], dtype=np.float64) for n in FEET
+    ])
+    return {
+        "phys/contact": contact.astype(np.int64),
+        "phys/slip": (np.nan_to_num(slip, nan=0.0).max(axis=0) > slip_line).astype(np.int64),
+    }
+
+
 def _load_rerun():
     """延迟导入：没装 rerun 时给出明确安装提示，而不是在模块导入期炸掉。"""
     try:
@@ -188,14 +218,22 @@ def _send_blueprint(rr) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="质检结果 Rerun 回放")
-    ap.add_argument("--clip", required=True, help="BVH / MotionDecode CSV / marker CSV")
+    ap.add_argument("--clip", default=None, help="BVH / MotionDecode CSV / marker CSV")
+    ap.add_argument("--lerobot-root", default=None,
+                    help="LeRobot 容器：按 --episode 取一条 36 维人形轨迹回放")
+    ap.add_argument("--episode", type=int, default=0, help="容器 episode 序号，默认 0")
+    ap.add_argument("--limits", default=str(PHYS_DEFAULT_LIMITS),
+                    help="容器回放用的 29 自由度限位表（决定通道顺序）")
     ap.add_argument("--report", default=None, help="质检报告 JSON（缺省只回放骨架）")
-    ap.add_argument("--urdf", default=str(DEFAULT_URDF),
-                    help="motiondecode 做 FK 用的 URDF")
+    ap.add_argument("--urdf", default=None, help="FK 用的 URDF；默认按输入类型选择")
     ap.add_argument("--scale", type=float, default=1.0, help="BVH 位置缩放")
     ap.add_argument("--up-axis", choices=("x", "y", "z"), default="y")
     ap.add_argument("--save", default=None, help="保存 .rrd；缺省弹窗查看")
     args = ap.parse_args(argv)
+    if not args.clip and not args.lerobot_root:
+        ap.error("需要 --clip 或 --lerobot-root")
+    if args.lerobot_root and args.report:
+        ap.error("--report 只在 --clip 模式下使用")
 
     try:
         rr = _load_rerun()
@@ -203,13 +241,30 @@ def main(argv: list[str] | None = None) -> int:
         print(f"错误: {exc}")
         return EXIT_NO_RERUN
 
-    try:
-        clip, kind = load_clip_for_viewer(
-            args.clip, scale=args.scale, up_axis=args.up_axis,
-            urdf=Path(args.urdf) if args.urdf else None)
-    except (FileNotFoundError, ValueError) as exc:
-        print(f"错误: {exc}")
-        return EXIT_USAGE
+    source_name = args.clip or f"{args.lerobot_root}#ep{args.episode:03d}"
+    phys = None
+    if args.lerobot_root:
+        try:
+            states, fps = load_lerobot_episode_states(
+                Path(args.lerobot_root), args.episode, Path(args.limits))
+            names = channel_names(joint_names_from_limits(Path(args.limits)))
+            joint_clip = MotionClip(fps=fps, channel_names=names, channels=states)
+            urdf = Path(args.urdf) if args.urdf else PHYS_DEFAULT_URDF
+            clip = fk_motion_clip(joint_clip, load_skeleton(urdf))
+            model, qaddr, _, feet, _ = compile_model(urdf)
+            phys = (replay(model, qaddr, feet, joint_clip,
+                           DEFAULT_SOLE_OFFSET, DEFAULT_CONTACT_THRESH), 0.3)
+        except (ImportError, FileNotFoundError, ValueError) as exc:
+            print(f"错误: {exc}")
+            return EXIT_USAGE
+    else:
+        try:
+            clip, kind = load_clip_for_viewer(
+                args.clip, scale=args.scale, up_axis=args.up_axis,
+                urdf=Path(args.urdf) if args.urdf else None)
+        except (FileNotFoundError, ValueError) as exc:
+            print(f"错误: {exc}")
+            return EXIT_USAGE
 
     episode = None
     if args.report:
@@ -234,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
     if episode:
         for rule, info in (episode.get("rule_intervals") or {}).items():
             tracks[rule] = scalar_track(info.get("intervals", []), clip.n_frames)
+    if phys is not None:
+        rep, slip_line = phys
+        tracks.update(physics_tracks(rep, slip_line))
 
     parents = clip.parents
     pairs = _bone_pairs(parents)
@@ -255,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _send_blueprint(rr)
     LOG.info("回放 %s：%d 帧 × %d 关节，规则 %d 条",
-             Path(args.clip).name, clip.n_frames, clip.n_joints, len(tracks))
+             source_name, clip.n_frames, clip.n_joints, len(tracks))
     if args.save:
         print(f"已保存: {args.save}")
     return EXIT_OK
