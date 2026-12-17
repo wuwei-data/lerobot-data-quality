@@ -90,6 +90,7 @@ def validate_dataset_streaming(
     """与 validate_dataset 同签名的流式实现（入参语义一致）。"""
     # 避免与包 __init__ 循环导入：运行期再取共享的逐 episode 实现
     from . import _corrupted_episode_map, _refresh_duplicate, _run_video_checks, _validate_non_video
+    from .physics import apply_systemic_guard
 
     config = config or load_config(robot_type=dataset.info.get("robot_type"))
     columns = set(dataset.column_names)
@@ -290,6 +291,7 @@ def validate_dataset_streaming(
             "field_stats": field_stats.result(),
         },
     )
+    apply_systemic_guard(result, config)
     sev = result.severity_summary()
     LOG.info(
         "质检完成（流式）：%d 个 episode / %d 帧，正常 %d / 异常 %d（error %d, warning %d, info %d）",

@@ -58,7 +58,9 @@ class EpisodeDatasetStub:
         fps: float,
         locator_available: bool = True,
         episodes_raw: pd.DataFrame | None = None,
+        robot_type: str | None = None,
     ) -> None:
+        self.info = {"robot_type": robot_type}
         self.joint_names = joint_names
         self._episodes_meta = episodes_meta
         self._episodes_raw = episodes_raw
@@ -164,6 +166,7 @@ def build_episode_shared(
             "has_tasks_meta": bool(dataset.tasks),
             "fps": float(dataset.fps),
             "locator_available": bool(getattr(dataset, "locator_available", True)),
+            "robot_type": str((getattr(dataset, "info", None) or {}).get("robot_type") or ""),
         },
     }
 

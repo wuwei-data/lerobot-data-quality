@@ -129,6 +129,23 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "max_repair_ratio": 0.35,
             "jitter_ratio": 0.005,
         },
+        # 人形物理回放：默认关闭；只对显式声明的 robot_type 与 state 维度生效
+        "physics": {
+            "enabled": False,
+            "profile": None,
+            "robot_types": [],
+            "state_dim": 36,
+            "root_quat_order": "wxyz",
+            "urdf": "tests/assets/g1_description/g1_29dof.urdf",
+            "limits": "config/g1_29dof_limits.json",
+            "sole_offset": 0.035,
+            "contact_thresh": 0.02,
+            "penetration": {"max_depth": 0.010, "warn_depth": 0.006, "min_frames": 3},
+            "slip": {"speed": 0.3},
+            "selfcheck": {"quat_norm_tol": 0.02, "min_contact_ratio": 0.0,
+                          "max_abs_ground_mm": 150.0},
+            "max_hit_ratio": 0.5,
+        },
     },
     "robots": {},
     # 基线白名单：md5(dataset_name|episode_index|rule_code) 的已知误报，
@@ -154,6 +171,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "blank_video": "error",
         "duplicate_episode": "error",
         "joint_limit_violation": "error",
+        "phys_penetration": "warning",
         "episode_read_error": "error",
         # 数据集级问题
         "stats_stale": "warning",

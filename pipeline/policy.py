@@ -759,7 +759,8 @@ def _summarize_details(res: EpisodeResult) -> str:
     parts: list[str] = []
     for code, detail in res.details.items():
         keys = ("nan_count", "inf_count", "jump_count", "max_delta", "direction",
-                "duplicate_of", "bad_ratio", "meta_length", "violations")
+                "duplicate_of", "bad_ratio", "meta_length", "violations",
+                "max_depth_mm", "deep_frames", "deep_frame_range", "ground_ref_mm")
         picked = {k: detail[k] for k in keys if k in detail}
         if picked:
             parts.append(f"{code}:" + json.dumps(picked, ensure_ascii=False, default=str))

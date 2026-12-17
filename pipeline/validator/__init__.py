@@ -25,6 +25,7 @@ from ..config import cfg_get, load_config
 from ..loader import ACTION_KEY, DEFAULT_DATA_PATH, STATE_KEY, LeRobotDatasetView
 from .context import DatasetContext
 from .probes import FFMPEG, FFPROBE, probe_video_frames
+from .physics import apply_systemic_guard, check_physics
 from .rules import (
     as_matrix,
     check_action_jump,
@@ -256,6 +257,7 @@ def validate_dataset(
         skipped_checks=skipped,
         probe_available=bool(FFPROBE),
     )
+    apply_systemic_guard(result, config)
     sev = result.severity_summary()
     LOG.info(
         "质检完成：%d 个 episode，正常 %d / 异常 %d（error %d, warning %d, info %d）",
@@ -305,6 +307,7 @@ def _validate_non_video(
                 dim_names=ctx.state_dim_names, diff_ref=ctx.state_diff_ref,
             )
             check_joint_limits(arr_s, res, config, dataset)
+            check_physics(arr_s, res, config, dataset.fps, dataset, skipped)
     else:
         skipped.setdefault("nan_state", f"不存在 {STATE_KEY} 列")
         skipped.setdefault("joint_limit_violation", f"不存在 {STATE_KEY} 列")

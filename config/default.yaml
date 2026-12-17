@@ -51,6 +51,7 @@ severity:
   blank_video: error              # 视频黑屏/遮挡
   duplicate_episode: error        # 与其他 episode 的 action 序列完全重复
   joint_limit_violation: error    # 关节超出限位（需先在 defaults.joint_limits 配置）
+  phys_penetration: warning       # 脚底穿透（软规则，至多人工复核）
   episode_read_error: error       # 数据文件损坏/缺失，episode 无法读取
   # —— 数据集级问题 ——
   stats_stale: warning            # meta/stats.json 与实测分布漂移
@@ -175,6 +176,27 @@ defaults:
     max_ratio: 0.25
   streaming:                    # 流式模式：推导 action 阈值的采样 episode 数
     action_sample_episodes: 200
+  physics:                      # 人形物理回放（默认关闭；启用后只读，不修复）
+    enabled: false
+    profile: null               # 例："g1_29dof_mocap"，必须显式配置才生效
+    robot_types: []             # 例：["chingmu_mocap_g1"]；空列表=不限机型
+    state_dim: 36
+    root_quat_order: wxyz       # 本地 chingmu 容器实测为 wxyz
+    urdf: tests/assets/g1_description/g1_29dof.urdf
+    limits: config/g1_29dof_limits.json
+    sole_offset: 0.035          # 踝原点到脚底的经验值，偏大约 17 mm（EVAL §17）
+    contact_thresh: 0.02
+    penetration:
+      max_depth: 0.010          # 10 mm，§17 实测 p99 ≈ 11.8 mm
+      warn_depth: 0.006         # 6 mm，只进指标表
+      min_frames: 3
+    slip:
+      speed: 0.3                # m/s，只进指标表；持续帧数条件无分辨力
+    selfcheck:
+      quat_norm_tol: 0.02
+      min_contact_ratio: 0.0    # 只作指标：跳跃/舞蹈长时间腾空，不作为拦截条件
+      max_abs_ground_mm: 150    # 朝向错时地面参考会到 1.5 m；本地合法集最大约 100 mm
+    max_hit_ratio: 0.50         # 命中过半视为阈值或布局不适用，整体撤销
   # ===== 数据规模策略 =====
   # 结构错位（多段拆分 / 视频窗口收窄 / 时间轴与索引重建）在小数据集上优先 repair
   # 以保住多样性；数据集总帧数超过阈值后，修复算力成本高且易引入新错，改为 drop。

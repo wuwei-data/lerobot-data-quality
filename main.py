@@ -323,6 +323,10 @@ def main(argv: list[str] | None = None) -> int:
 
     validation_dict = validation.to_dict()
     save_intermediate(output_dir, "02_validation_result.json", validation_dict)
+    from pipeline.validator.physics import write_metrics_csv
+    phys_csv = write_metrics_csv(validation, output_dir)
+    if phys_csv:
+        print(f"  物理指标表    : {phys_csv}")
     _print_thresholds(validation)
     sev = validation.severity_summary()
     print(f"  正常 {validation.valid_episodes} / 异常 {len(validation.invalid_episodes)}"
