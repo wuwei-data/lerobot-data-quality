@@ -478,6 +478,22 @@ def test_state_jump_soft_rule_never_drops(tmp_path):
     assert decisions[0].disposition == "review"
 
 
+def test_soft_rule_mixed_with_warning_never_drops(tmp_path):
+    """软规则与普通 warning 混合时，--on-review drop 也不能把整集剔除。"""
+    from pipeline.validator.types import EpisodeResult, ValidationResult
+
+    config = load_config(robot_type="test_robot")
+    res = EpisodeResult(episode_index=0, frame_count=60)
+    res.add("state_jump")
+    res.add("action_jump")
+    validation = ValidationResult(
+        total_episodes=1, results={0: res}, config=config, fps=30.0,
+        dataset_root=str(tmp_path),
+    )
+
+    assert policy_mod.decide(validation, on_review="drop")[0].disposition == "review"
+
+
 def test_mass_drop_guard_downgrades_all(tmp_path):
     """整体剔除比例 ≥80% 且样本足够时，全部降级复核，防止阈值性误判被批量执行。"""
     eps = {}

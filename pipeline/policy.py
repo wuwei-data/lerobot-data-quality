@@ -421,6 +421,15 @@ def _decide_one(
         return Decision(res.episode_index, "drop", severity, list(res.reasons), "剔除")
 
     # 7) warning 级但没有自动修复方案 → 交人工复核
+    # 软规则参与时不能落到 --on-review drop：第 5/6 步只处理「全部软规则」和
+    # error 级，软规则与普通 warning 混合会走到这里，此前会被整集剔除，违背
+    # 「软规则永不自动剔除」的承诺（state_jump + action_jump 即触发）。
+    if soft:
+        return Decision(
+            res.episode_index, "review", severity, list(res.reasons),
+            "人工复核后决定（软规则不自动剔除）",
+            note=f"软规则 {','.join(soft)} 不参与自动剔除",
+        )
     disposition = "drop" if on_review == "drop" else "review"
     action = "剔除（--on-review drop）" if on_review == "drop" else "人工复核后决定"
     return Decision(res.episode_index, disposition, severity, list(res.reasons), action)
