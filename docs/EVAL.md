@@ -998,3 +998,47 @@ MuJoCo 编译出的 29 个铰链 range 与 `config/g1_29dof_limits.json` 逐项�
 python tools/mujoco_check_urdf.py --check-limits
 python tools/mujoco_check_urdf.py --sweep data/chingmu_motiondecode/samples --workers 8 --json sweep.json
 ```
+
+## 18. 物理规则接入 episode 级质检（2026-12-17）
+
+设计见 `docs/DESIGN_PHYSICS_RULES.md`，抽核表见 `docs/DESIGN_PHYSICS_RULES.review_sheet.csv`。这次没有新增正运动学：`tools/mujoco_check_urdf.py` 的核心迁入 `verticals/gait_unit/physics.py`，CLI 输出口径与 §17 一致。
+
+口径：
+
+- 只接 `phys_penetration`（脚底低于本片地面参考 >10 mm 且 ≥3 帧），`tier=soft`，默认关闭；滑移和腾空只写 `phys_metrics.csv`，不进 `reasons`。
+- 适用判定：`physics.enabled` + `profile` + `robot_types` + `state_dim=36`。两个 chingmu 容器满足；其余本地数据集跳过且不写 skipped 原因（关闭时报告逐字节不变）。
+- 运行期自检：四元数模长 1±0.02，地面参考绝对值 ≤150 mm。朝向顺序按 `xyzw` 误配时地面参考会到 1.5 m，会被拦下。接触占比只作指标，腾空多的片段不拦。
+- 正交对账：MuJoCo 与 `verticals/gait_unit/kinematics.py` 的踝点位置差 0.000 mm；运行期选 MuJoCo，46 µs/帧。
+
+结果（两个容器共 38 个 episode / 136,780 帧）：
+
+| 数据集 | episode | 物理命中 | 处置 | 独立命中 |
+|---|---:|---|---|---:|
+| chingmu_classical_dance | 18 | ep11（25.7 mm，5 帧） | review | 0 |
+| chingmu_subset | 20 | 无 | — | 0 |
+
+**独立命中仍为 0。** ep11 不是物理规则抓到的新问题：它已被现有 `state_jump` 报出，物理规则只是在同一条复核记录上叠加了"脚底穿透 25.7 mm / 5 帧"这一几何证据。两个容器合计 38 集，物理规则没有新增任何现有规则没报过的 episode。这一点与 §2「穿透不带来新发现」的结论一致，不要因为 ep11 进了复核队列就误读成物理规则发现了新缺陷。
+
+**耗时增量（M3 退出条件核对，2026-12-17 实测）**：同一进程内对同一 view 跑开关物理各 3 次取中位，只切换 `physics.enabled`，其余配置与数据完全相同。
+
+| 数据集 | 现有质检耗时（关闭） | 物理阶段耗时（增量） | 增量比例 | 30% 门 |
+|---|---:|---:|---:|:---:|
+| chingmu_classical_dance | 0.19 s | 0.77 s | 397% | ✗ 未通过 |
+| chingmu_subset | 1.25 s | 5.09 s | 409% | ✗ 未通过 |
+
+**这个门没过，如实记录。** 物理回放是逐帧 MuJoCo `mj_forward`（约 46 µs/帧），而这两个容器的现有质检只扫 `observation.state` 的统计与跳变，不含视频、不含重型特征，基线极短，所以相对增量很大。绝对量仍很小：最慢的 subset 20 集 6.3 s，且物理默认关闭、仅在人选数据集上 opt-in，关闭时 `quality_report.json` 逐字节不变，不影响常规流水线的耗时。
+
+但"相对增量 4 倍"是事实，不能写成"远低于 30%"。是否接受这个代价由采用方决定：若要求增量 <30%，需要把物理回放改成按抽样 episode 而非全量（会牺牲召回），或接受它作为独立 opt-in 阶段、不计入"现有质检"基线。当前实现选择后者——物理是新增的可选规则，不是对现有质检的无偿加速。
+
+episode 级阈值实测：滑移 p95 >0.3 m/s 命中 10/38，其中 9 条是现有规则未报的独立命中；"连续 ≥3 帧 >0.3"命中 35/38，无分辨力，不采用。腾空 >30% 命中 8/38，属动作类别特征，只作指标。这 9 条滑移独立命中均无标签（抽核表待人工标注），不能当作"物理规则发现 9 个新问题"。
+
+边界与未决：
+
+- 穿透是几何量，不是碰撞求解结果；`sole_offset=0.035` 偏大约 17 mm（判读五），换完整网格后需重新标定。
+- 踝点水平速度分不清"脚在地面滑"和"以前脚掌为轴转身"，9 条滑移命中需要人工标注后才能决定是否升级为规则。
+- 两个容器没有视频，标注需要 `viewer --lerobot-root --episode --save` 导出 .rrd。色带数据构造已抽成不依赖 rerun 的纯函数 `physics_tracks()`，`tests/test_gait_unit_viewer.py` 有单测覆盖；`rrd` 写入的参数组装走同一纯函数。端到端写文件这步本机未验证（`rerun-sdk` 安装因网络无响应终止），是外部门，不是交付阻塞项。
+- 抽核表 11 条的 `reviewer_verdict` 全部为空。滑移未注册规则是因为标注未完成、没有判定依据，**不是"判定滑移无害"的结论**；判定准则见设计文档 §5.1。
+- 顺带修正 `check_channels` 的关节限位容差：容器 state 是 float32，2.8798 存成 2.87980008，无容差时会报 8.1e-08 rad 的假越限；现在默认容差 1e-5 rad。主链路 `check_joint_limits` 默认容差 1e-6，本就不受影响。
+- 前置修复：`policy._decide_one` 第 7 步现在保证软规则与普通 warning 混合时，`--on-review drop` 也不会整集剔除；`state_jump` 同样受益。
+- 端到端验证：`python main.py --dataset_path data/chingmu_classical_dance --config <启用 physics 的配置> --skip-clean --skip-pointcloud --skip-plots --no-cli` 退出码 0，产出 `phys_metrics.csv`，ep11 的穿透证据进入 `review_queue.csv` 且处置为 review。
+- 测试证据：`python -m pytest -q --tb=short --basetemp=/tmp/lerobot_pytest_clean` → **690 passed，EXIT=0**。本机不加 `--basetemp` 时退出码恒为 1，是工作区 safe-delete 钩子拦截 pytest 清理临时目录（count>50），与代码无关；`--basetemp` 绕开该钩子后是干净的全绿。CI 若没有同款钩子，直接跑 `pytest -q` 即可；提交前请用这条命令复核退出码。

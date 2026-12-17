@@ -47,6 +47,7 @@ Thumbs.db
 # （2026-12-06 从仓库移除）。新增要公开的文档时，在下面加一行 !/docs/xxx.md
 /docs/*.md
 !/docs/ARCHITECTURE.md
+!/docs/DESIGN_PHYSICS_RULES.md
 !/docs/COMPARISON.md
 !/docs/EVAL.md
 !/docs/FLYWHEEL.md

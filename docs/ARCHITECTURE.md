@@ -165,6 +165,8 @@ BEHAVIOR-1K 这类数据集的 `meta/episodes` 用全局 episode ID（420010, 42
 
 新增一条规则的路径是固定的：在 `RULES` 表登记代码/标签/严重度 → 在 `rules.py` 写检查函数并产出证据 → 在配置里加默认值与严重度 → 在 `policy.py` 声明可修复性。规则的全局统计依赖（如指纹预计算）收敛在 `DatasetContext.build`，流式和并行执行路径自动继承，不需要重写调度逻辑。
 
+例外是 `phys_penetration`：它依赖可选 MuJoCo 与 URDF，默认关闭，实现放在 `pipeline/validator/physics.py`，计算核心在 `verticals/gait_unit/physics.py`；接入点仍是三条执行路径共用的 `_validate_non_video`。阈值与 §17 的物理回放口径一致，指标另写 `phys_metrics.csv`，不进 `reasons` 的数据集级字段。
+
 ### 4.2 配置分层
 
 ```text
@@ -231,6 +233,7 @@ BEHAVIOR-1K 这类数据集的 `meta/episodes` 用全局 episode ID（420010, 42
 | `blank_video` | error | drop | 黑屏或纯色遮挡（抽帧亮度方差） |
 | `duplicate_episode` | error | drop | action 序列指纹重复 |
 | `joint_limit_violation` | error | drop | 超出关节限位（配置提供 limits 时启用） |
+| `phys_penetration` | warning | review | 脚底穿透本片地面参考超过阈值且持续；软规则，默认关闭，只对显式声明的 robot_type 与 state 维度生效 |
 | `episode_read_error` | error | drop | parquet 损坏，或 meta 有记录但无数据行 |
 
 ### 7.2 数据集级规则（4 条）
