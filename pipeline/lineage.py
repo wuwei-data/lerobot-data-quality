@@ -50,7 +50,8 @@ from typing import Any, Callable, Iterable
 LOG = logging.getLogger(__name__)
 
 #: 输出 JSON 的格式版本；节点/边字段变动时递增，便于下游兼容旧文件
-LINEAGE_SCHEMA_VERSION = 1
+#: 2：数据集节点从「仅路径」改为「路径 + 内容指纹」，避免覆盖写后血缘指向新内容
+LINEAGE_SCHEMA_VERSION = 2
 
 #: 节点类型 -> 中文名。展示层用它，SQL 里用 kind 英文值做过滤
 KIND_LABELS: dict[str, str] = {
@@ -239,10 +240,96 @@ def _dir_exists(path: str | None) -> bool | None:
     return Path(path).expanduser().is_dir()
 
 
+def _dataset_identity(
+    path: str | Path,
+    fingerprint: str | None = None,
+    path_fps: dict[str, set[str]] | None = None,
+) -> tuple[str, str | None]:
+    """数据集节点的去重键：路径 + 内容指纹。
+
+    只用路径做身份会撒谎：同一个路径被下一次运行覆盖内容后，两个数据集会合并成
+    一个节点，图上看起来「这份数据既被 run1 用过又被 run2 用过」，实际上 run1 吃
+    的是旧内容。加上指纹后，内容变了就是两个节点——这是可见的噪声，而不是隐形的错误。
+
+    指纹缺失时（版本快照、只有 ledger 的旧产物）退一步：该路径若只观察到一个内容
+    版本，就借用它，保证同一份数据不会因为来源不同而分裂成两个节点。
+    """
+    canonical = _canonical(path)
+    resolved = fingerprint
+    if not resolved and path_fps:
+        known = path_fps.get(canonical, set())
+        if len(known) == 1:
+            resolved = next(iter(known))
+    return (f"{canonical}|{resolved}" if resolved else canonical, resolved)
+
+
+def _dataset_node(
+    builder: "_Builder",
+    path: str | Path,
+    *,
+    fingerprint: str | None = None,
+    path_fps: dict[str, set[str]] | None = None,
+) -> str:
+    """按「路径 + 指纹」登记数据集节点，并把身份依据写进 attrs 供复核。"""
+    key, resolved = _dataset_identity(path, fingerprint, path_fps)
+    attrs: dict[str, Any] = {"identity": "content" if resolved else "path"}
+    if resolved:
+        attrs["fingerprint"] = resolved
+    return builder.node(
+        "dataset", key, Path(str(path)).name,
+        path=str(path), exists=_dir_exists(str(path)), attrs=attrs,
+    )
+
+
+def _report_fingerprint(
+    reports: dict[str, Any], report_fp: dict[str, str] | None,
+) -> str | None:
+    """从 run_summary 的产物清单里找回本次运行看到的那个数据集指纹。"""
+    if not report_fp:
+        return None
+    for role in ("quality_report", "pointcloud_report"):
+        artifact = reports.get(role)
+        if artifact:
+            found = report_fp.get(_canonical(str(artifact)))
+            if found:
+                return found
+    return None
+
+
+def _collect_fingerprints(
+    roots: Iterable[Path],
+) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """预扫描质检报告，建立「报告路径 → 数据集指纹」与「数据集路径 → 指纹集合」。
+
+    必须先扫一遍：run_summary 里只有 dataset_path，没有指纹。若不预扫，run 建
+    数据集节点时只能拿到路径，覆盖写之后就会和别的运行合并成同一个节点。
+    """
+    report_fp: dict[str, str] = {}
+    path_fps: dict[str, set[str]] = {}
+    for root in roots:
+        for path in _walk(root, lambda n: n.startswith("quality_report")
+                          and n.endswith(".json")):
+            data = _load_json(path)
+            if not data:
+                continue
+            meta = data.get("dataset") or {}
+            fingerprint = meta.get("fingerprint")
+            if not fingerprint:
+                continue
+            report_fp[_canonical(path)] = str(fingerprint)
+            dataset_path = meta.get("path")
+            if dataset_path:
+                path_fps.setdefault(_canonical(str(dataset_path)), set()).add(
+                    str(fingerprint))
+    return report_fp, path_fps
+
+
 # --------------------------------------------------------------------------- 各来源扫描
 
 
-def scan_runs(builder: _Builder, roots: Iterable[Path]) -> None:
+def scan_runs(builder: _Builder, roots: Iterable[Path], *,
+              report_fp: dict[str, str] | None = None,
+              path_fps: dict[str, set[str]] | None = None) -> None:
     """run_summary.json：权威的「一次运行产出了什么」清单。"""
     for root in roots:
         for path in _walk(root, lambda n: n == "run_summary.json"):
@@ -274,9 +361,12 @@ def scan_runs(builder: _Builder, roots: Iterable[Path]) -> None:
 
             dataset_path = data.get("dataset_path")
             if dataset_path:
-                dataset = builder.node(
-                    "dataset", _canonical(dataset_path), Path(dataset_path).name,
-                    path=str(dataset_path), exists=_dir_exists(str(dataset_path)),
+                # 内容身份取本次运行自己的报告指纹；报告丢了才退回路径身份
+                dataset = _dataset_node(
+                    builder, dataset_path,
+                    fingerprint=_report_fingerprint(
+                        data.get("reports") or {}, report_fp),
+                    path_fps=path_fps,
                 )
                 builder.edge(dataset, run_id, "质检")
 
@@ -292,7 +382,8 @@ def scan_runs(builder: _Builder, roots: Iterable[Path]) -> None:
                 builder.edge(run_id, node, "产出")
 
 
-def scan_reports(builder: _Builder, roots: Iterable[Path]) -> None:
+def scan_reports(builder: _Builder, roots: Iterable[Path],
+                 path_fps: dict[str, set[str]] | None = None) -> None:
     """quality_report*.json：补上没被 run_summary 提到的报告，并抓数据集指纹。"""
     for root in roots:
         for path in _walk(root, lambda n: n.startswith("quality_report")
@@ -320,14 +411,16 @@ def scan_reports(builder: _Builder, roots: Iterable[Path]) -> None:
             # 只有「报告没有上游运行」时才直连数据集。否则数据集→运行→报告已经
             # 表达了完整因果，再画一条直连只会让图出现三角形噪声。
             if dataset_path and not builder.has_inbound(node):
-                dataset = builder.node(
-                    "dataset", _canonical(dataset_path), Path(str(dataset_path)).name,
-                    path=str(dataset_path), exists=_dir_exists(str(dataset_path)),
+                dataset = _dataset_node(
+                    builder, dataset_path,
+                    fingerprint=dataset_meta.get("fingerprint"),
+                    path_fps=path_fps,
                 )
                 builder.edge(dataset, node, "质检结果")
 
 
-def scan_ledgers(builder: _Builder, roots: Iterable[Path]) -> None:
+def scan_ledgers(builder: _Builder, roots: Iterable[Path],
+                 path_fps: dict[str, set[str]] | None = None) -> None:
     """ingest_ledger.jsonl：采集批次这一层，以及批次到运行的触发关系。"""
     for root in roots:
         for path in _walk(root, lambda n: n.endswith(".jsonl") and "ledger" in n):
@@ -361,10 +454,9 @@ def scan_ledgers(builder: _Builder, roots: Iterable[Path]) -> None:
                 )
                 dataset_path = record.get("dataset_path")
                 if dataset_path:
-                    dataset = builder.node(
-                        "dataset", _canonical(dataset_path), Path(str(dataset_path)).name,
-                        path=str(dataset_path), exists=_dir_exists(str(dataset_path)),
-                    )
+                    # ledger 里的 fingerprint 是批次指纹（算法与报告指纹不同），
+                    # 不能直接当数据集身份用，只能靠「该路径是否只有一个内容版本」回填
+                    dataset = _dataset_node(builder, dataset_path, path_fps=path_fps)
                     builder.edge(batch, dataset, "接入")
 
                 round_id = flywheel.get("round")
@@ -419,7 +511,8 @@ def scan_flywheel(builder: _Builder, roots: Iterable[Path]) -> None:
 
 
 def scan_versions(builder: _Builder, roots: Iterable[Path],
-                  datasets: Iterable[Path] = ()) -> None:
+                  datasets: Iterable[Path] = (),
+                  path_fps: dict[str, set[str]] | None = None) -> None:
     """`.lrdq/versions/*.json`：内容寻址快照，以及快照之间的父子派生。"""
     candidates: list[Path] = []
     # 数据集显式传入时直接读它的版本库，不必遍历整棵树
@@ -444,10 +537,7 @@ def scan_versions(builder: _Builder, roots: Iterable[Path],
         # 快照文件的布局是 <dataset>/.lrdq/versions/<id>.json
         dataset_root = path.parents[2]
         dataset_key = _canonical(dataset_root)
-        dataset = builder.node(
-            "dataset", dataset_key, dataset_root.name,
-            path=str(dataset_root), exists=True,
-        )
+        dataset = _dataset_node(builder, dataset_root, path_fps=path_fps)
         node = builder.node(
             "version", f"{dataset_key}#{version_id}", version_id,
             path=str(path), exists=True,
@@ -490,18 +580,21 @@ def build(
     dataset_roots = [Path(p).expanduser() for p in _as_list(datasets) if p]
 
     builder = _Builder()
+    # 先收集所有报告的指纹：run_summary 只有路径、没有指纹，不预扫的话，
+    # 同一路径换过内容的两次运行会被合并成同一个数据集节点
+    report_fp, path_fps = _collect_fingerprints(roots)
     # 顺序有讲究：run_summary 最权威，先扫；它建好的 run 节点会被 ledger 复用
-    scan_runs(builder, roots)
-    scan_reports(builder, roots)
-    scan_ledgers(builder, roots)
+    scan_runs(builder, roots, report_fp=report_fp, path_fps=path_fps)
+    scan_reports(builder, roots, path_fps=path_fps)
+    scan_ledgers(builder, roots, path_fps=path_fps)
     scan_flywheel(builder, roots)
-    scan_versions(builder, roots, dataset_roots)
+    scan_versions(builder, roots, dataset_roots, path_fps=path_fps)
 
     nodes = sorted(builder.nodes.values(),
                    key=lambda n: (KIND_ORDER.get(n["kind"], 99), n["label"], n["node_id"]))
     edges = sorted(builder.edges.values(),
                    key=lambda e: (e["relation"], e["src"], e["dst"]))
-    return Lineage(nodes=nodes, edges=edges, stats=_stats(nodes, edges))
+    return Lineage(nodes=nodes, edges=edges, stats=_stats(nodes, edges, path_fps))
 
 
 def _as_list(value: str | Path | Iterable[str | Path] | None) -> list[str | Path]:
@@ -512,8 +605,9 @@ def _as_list(value: str | Path | Iterable[str | Path] | None) -> list[str | Path
     return list(value)
 
 
-def _stats(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str, Any]:
-    """统计：节点/边的分布，加上血缘最该关心的两个缺口——断链与孤立产物。"""
+def _stats(nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
+           path_fps: dict[str, set[str]] | None = None) -> dict[str, Any]:
+    """统计：节点/边的分布，加上血缘最该关心的三个缺口——断链、孤立、身份冲突。"""
     by_kind = Counter(node["kind"] for node in nodes)
     by_relation = Counter(edge["relation"] for edge in edges)
     incoming = {edge["dst"] for edge in edges}
@@ -522,6 +616,10 @@ def _stats(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str
     orphan = [node for node in nodes
               if node["kind"] in ("report", "review", "cleaned")
               and node["node_id"] not in incoming]
+    # 同一路径观察到多个指纹 = 数据被覆盖过。此时血缘必须拆成多个数据集节点，
+    # 否则旧运行的边会指向新内容——不报警的撒谎，比断链危险得多
+    conflicts = {path: sorted(fps) for path, fps in (path_fps or {}).items()
+                 if len(fps) > 1}
     return {
         "schema_version": LINEAGE_SCHEMA_VERSION,
         "nodes": len(nodes),
@@ -534,6 +632,9 @@ def _stats(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str
         "orphan_artifacts": len(orphan),
         "orphan_nodes": [{"node_id": n["node_id"], "kind": n["kind"],
                           "label": n["label"]} for n in orphan],
+        "dataset_identity_conflicts": len(conflicts),
+        "dataset_conflicts": [{"path": path, "fingerprints": fps}
+                              for path, fps in sorted(conflicts.items())],
     }
 
 
@@ -558,6 +659,11 @@ def format_text(lineage: Lineage) -> str:
     lines.append(f"孤立   {stats['orphan_artifacts']} 个产物没有上游运行记录")
     for item in stats["orphan_nodes"]:
         lines.append(f"  - {KIND_LABELS.get(item['kind'], item['kind'])} {item['label']}")
+    if stats.get("dataset_identity_conflicts"):
+        lines.append(f"身份   {stats['dataset_identity_conflicts']} 个数据集路径在不同运行里"
+                     "内容不同（已按内容拆成多个节点）")
+        for item in stats["dataset_conflicts"]:
+            lines.append(f"  - {item['path']}  指纹 {', '.join(item['fingerprints'])}")
     return "\n".join(lines)
 
 

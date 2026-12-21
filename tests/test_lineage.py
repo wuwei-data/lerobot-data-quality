@@ -294,9 +294,69 @@ def test_render_json_roundtrip(tmp_path):
     fixture = _fixture(tmp_path)
     graph = _build(tmp_path, fixture)
     payload = json.loads(render(graph, "json"))
-    assert payload["schema_version"] == 1
+    assert payload["schema_version"] == 2
     assert payload["stats"]["nodes"] == len(payload["nodes"])
     assert {"src", "dst", "relation"} <= set(payload["edges"][0])
+
+
+# --------------------------------------------------------------------------- 身份：路径 vs 内容
+
+
+def test_same_path_with_changed_content_splits_dataset_nodes(tmp_path):
+    """同一路径被覆盖写之后，血缘必须拆成两个数据集节点。
+
+    只用路径做身份时，run1 的「质检」边会挂到 run2 的新内容上——图上看起来完好，
+    实际是静默撒谎。这个用例钉住「内容变了就是两个节点」。
+    """
+    dataset = tmp_path / "data" / "gym"
+    dataset.mkdir(parents=True)
+    for run_name, fingerprint in (("runA", "fp-A"), ("runB", "fp-B")):
+        _write_json(tmp_path / "outputs" / run_name / "quality_report.json", {
+            "dataset": {"path": str(dataset), "name": "gym", "fingerprint": fingerprint},
+            "summary": {"total_episodes": 1, "total_frames": 40},
+        })
+
+    graph = build(tmp_path / "outputs")
+
+    datasets = [n for n in graph.nodes if n["kind"] == "dataset"]
+    assert len(datasets) == 2
+    assert {n["attrs"]["fingerprint"] for n in datasets} == {"fp-A", "fp-B"}
+    assert {n["attrs"]["identity"] for n in datasets} == {"content"}
+    # 冲突必须被计数并能在文本视图里看见，否则等于没修
+    assert graph.stats["dataset_identity_conflicts"] == 1
+    assert "身份   1 个数据集路径" in format_text(graph)
+
+
+def test_same_path_with_same_fingerprint_stays_one_node(tmp_path):
+    """内容没变就不能分裂：两个运行看到同一个指纹，仍然只有一个数据集节点。"""
+    dataset = tmp_path / "data" / "gym"
+    dataset.mkdir(parents=True)
+    for run_name in ("runA", "runB"):
+        _write_json(tmp_path / "outputs" / run_name / "quality_report.json", {
+            "dataset": {"path": str(dataset), "name": "gym", "fingerprint": "fp-same"},
+            "summary": {"total_episodes": 1},
+        })
+
+    graph = build(tmp_path / "outputs")
+
+    assert _kinds(graph)["dataset"] == 1
+    assert graph.stats["dataset_identity_conflicts"] == 0
+
+
+def test_dataset_node_without_fingerprint_falls_back_to_path(tmp_path):
+    """报告里没有指纹时退回路径身份，并显式标注 identity=path。"""
+    dataset = tmp_path / "data" / "gym"
+    dataset.mkdir(parents=True)
+    _write_json(tmp_path / "outputs" / "legacy" / "quality_report.json", {
+        "dataset": {"path": str(dataset), "name": "gym"},
+        "summary": {"total_episodes": 1},
+    })
+
+    graph = build(tmp_path / "outputs")
+
+    dataset_node = _one(graph, "dataset", "gym")
+    assert dataset_node["attrs"]["identity"] == "path"
+    assert "fingerprint" not in dataset_node["attrs"]
 
 
 # --------------------------------------------------------------------------- catalog 视图

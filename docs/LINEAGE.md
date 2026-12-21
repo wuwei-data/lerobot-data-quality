@@ -27,7 +27,7 @@ flowchart LR
 | 节点 | 数据来源 | 去重键 |
 |---|---|---|
 | 采集批次 | `**/*ledger*.jsonl` 的 `fingerprint` | 批次指纹 |
-| 数据集 | 各产物 JSON 里的 `dataset_path` / `dataset.path` | 规范化绝对路径 |
+| 数据集 | 各产物 JSON 里的 `dataset_path` / `dataset.path` | 规范化绝对路径 + 报告里的内容指纹；没有指纹时退回路径 |
 | 质检运行 | `**/run_summary.json` | `run_id`；缺失时退回输出目录 |
 | 质检报告 | `**/quality_report*.json` | 规范化路径 |
 | 复核队列 | `run_summary.reports.review_queue` | 规范化路径 |
@@ -95,12 +95,15 @@ select d.label, d.path from lineage_nodes d
 |---|---|---|
 | 断链 | 节点记录的路径已不存在 | 数据被搬走或删除，去确认存储 |
 | 孤立 | 产物没有任何上游，连数据集路径都没有 | 运行记录丢失，查产物是怎么产生的 |
+| 身份冲突 | 同一路径在不同运行里观察到多个内容指纹 | 数据被覆盖写过；图已按内容拆成多个数据集节点，需确认旧结论是否还成立 |
 
-两者都表示「血缘断了」，但一个指向存储、一个指向记录，混在一个数字里就没法定位。
+前两者都表示「血缘断了」，但一个指向存储、一个指向记录；身份冲突不是断链，而是「同一个路径放过不同内容」，需要人判断旧结论是否还成立。
 
 ## 实现要点
 
-**节点按规范化绝对路径去重。** 同一份报告会被三个来源提到：`run_summary.reports`、报告自身的 glob 扫描、ledger 的 `report` 字段。去重键统一走 `Path.resolve()` 加 `os.path.normcase`，否则 Windows 上 `G:/data` 和 `g:\data` 会变成两个数据集。
+**产物节点按规范化绝对路径去重。** 同一份报告会被三个来源提到：`run_summary.reports`、报告自身的 glob 扫描、ledger 的 `report` 字段。去重键统一走 `Path.resolve()` 加 `os.path.normcase`，否则 Windows 上 `G:/data` 和 `g:\data` 会变成两个数据集。
+
+**数据集节点按「路径 + 内容指纹」去重。** 只用路径会撒谎：同一路径被下一次运行覆盖内容后，两个数据集会合并成一个节点，图上看起来「旧运行也用上了新内容」。指纹取自各次运行自己的 `quality_report.dataset.fingerprint`，构建前先预扫描全部报告建立「报告路径 → 指纹」映射——因为 `run_summary` 里只有路径、没有指纹。内容变了就拆成两个节点，并在 `stats.dataset_identity_conflicts` 里计数；只有在完全拿不到指纹时（旧产物、版本快照）才退回路径身份，并在节点 `attrs.identity` 里标成 `path`，让复核者看得见依据。
 
 **ledger 与 run_summary 共用一个运行节点。** ledger 里只有 `output_dir`，run_summary 里只有 `run_id`。两边各自建节点的话，一次运行会变成两个，「批次→运行」和「数据集→运行」就接不上。构建器里维护了一张「输出目录 → 运行节点 id」的索引来解决这件事。
 
@@ -112,5 +115,6 @@ select d.label, d.path from lineage_nodes d
 
 - 只识别上表列出的产物文件名与字段。自定义输出目录结构需要在 `pipeline/lineage.py` 的 `REPORT_KINDS` 里补映射。
 - 记录里的相对路径按当前工作目录解析。跨目录运行时，血缘可能把同一个文件认成两个节点，建议在产物所在的根目录执行。
+- 数据集指纹含 parquet 的 `mtime`，重新拷贝同一份数据也会变化。这会把一份数据拆成两个节点——**宁可分裂，不可合并**：分裂是可见噪声，合并是静默撒谎。
 - 版本库只从 `--dataset` 指定的目录和输出目录内的 `.lrdq` 读取，不会全盘搜索。
 - 图只是渲染方式。节点表和边表才是产物，`--format json` 输出的就是它们。
