@@ -334,8 +334,10 @@ python main.py --dataset_path data/hf_retest/tokyo_u_lsmo --output_dir outputs_h
   可判 7 条全部属实；可判累计 632 条、属实 624 条（98.7%）。8 个源中约 4 家为独立采集方，
   外部有效性仍有限（见 `reports/alarm_precision_round5_20261221.md`）。
 - 第六轮尝试把非 LeRobot 的 LIBERO-3D（h5，逐帧物体点云）直喂点云规则，1,972 帧产生 1,068 条报警，
-  归因全部是我违反了输入契约（多物体拼接、可见部分逐帧变化、局部坐标系），**不计为误报**；
-  已把点云模块的三条前置假设写成契约（见 `reports/alarm_precision_round6_pointcloud_contract_20261221.md`）。
+  归因全部是输入契约被违反（多物体拼接、可见部分逐帧变化、边界只用前 200 帧），**不计为误报**；
+  按契约重写适配层后（`evaluation/libero3d_pointcloud_probe.py`）792 帧里越界与重复归零，
+  只剩「时间规则前提不满足」和「稀疏场景下 outlier_radius_k=2.5 过紧」两类，
+  后者按 k=4 重算 0 帧超阈（见 `reports/alarm_precision_round6_pointcloud_contract_20261221.md`）。
 - 未覆盖：黑屏、结构错位类本次没有触发；语义类未逐条看视频回放。
   点云 8 条规则已在第三轮补测（`gym_xarm_pointcloud` 50 集 / 18,374 帧真实点云，0 报警，
   单帧误报率 95% 上界按 rule of three 为 0.016%，见 `reports/alarm_precision_round3_pointcloud_20261221.md`）。
