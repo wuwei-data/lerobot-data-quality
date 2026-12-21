@@ -30,10 +30,10 @@ kuavo4,445,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,224,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,483,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,267,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,3,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0594≈2π，两端 -2.942/3.118 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,3,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1070≈2π，两端 3.114/-2.993 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,34,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,128,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,144,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 212 行第 51 维跳变 6.24379 rad（2π=6.28319）
+kuavo4,144,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 212 行第 51 维 3.124→-3.120，Δ=6.2438；两端在 [-π,π] 内且跨过 π"
 kuavo4,305,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,301,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,76,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -79,10 +79,10 @@ droid_100,82,missing_task,outputs/badcase_audit/droid_100/quality_report.json,re
 kuavo4,20,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,449,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,19,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
-kuavo4,285,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 269 行第 51 维跳变 6.24956 rad（2π=6.28319）
+kuavo4,285,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 269 行第 51 维 3.138→-3.111，Δ=6.2496；两端在 [-π,π] 内且跨过 π"
 kuavo4,419,frame_count_abnormal,outputs/verify_kuavo4_full/quality_report.json,review,NEEDS_HUMAN,行数 713 与 meta 一致，异常来自长度分布判断，需人看
 kuavo4,130,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,279,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=5.9501≈2π，两端 2.946/-3.004 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,279,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=5.9681≈2π，两端 -3.112/2.856 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,368,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,376,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,354,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -94,7 +94,7 @@ kuavo4,227,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,280,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,425,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,363,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,273,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 288 行第 51 维跳变 6.25557 rad（2π=6.28319）
+kuavo4,273,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 288 行第 51 维 3.139→-3.116，Δ=6.2556；两端在 [-π,π] 内且跨过 π"
 kuavo4,98,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,1,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,302,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -130,11 +130,11 @@ kuavo4,231,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,357,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,399,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,258,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,154,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1981≈2π，两端 3.077/-3.121 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,154,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2302≈2π，两端 -3.138/3.092 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,246,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,57,state_jump,outputs/badcase_audit/droid_100/quality_report.json,review,FALSE_WRAP,"Δ=6.2261≈2π，两端 -3.089/3.137 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 droid_100,47,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
-kuavo4,380,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0977≈2π，两端 3.118/-2.980 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,380,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2146≈2π，两端 -3.119/3.095 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,58,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,191,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,89,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -184,7 +184,7 @@ pusht,4,action_jump,outputs/badcase_audit/pusht/quality_report.json,keep,TRUE_SP
 kuavo4,182,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,0,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,154,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,99,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 211 行第 49 维跳变 6.24508 rad（2π=6.28319）
+kuavo4,99,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 211 行第 49 维 3.107→-3.138，Δ=6.2451；两端在 [-π,π] 内且跨过 π"
 kuavo4,174,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,184,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,94,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
@@ -194,7 +194,7 @@ kuavo4,292,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,312,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 pusht,97,action_jump,outputs/badcase_audit/pusht/quality_report.json,review,TRUE_SPIKE,Δ=102.0000（第 87 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
 kuavo4,333,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,192,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 159 行第 49 维跳变 6.27285 rad（2π=6.28319）
+kuavo4,192,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 159 行第 49 维 -3.136→3.137，Δ=6.2729；两端在 [-π,π] 内且跨过 π"
 kuavo4,10,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2275≈2π，两端 -3.138/3.089 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,142,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,94,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -210,7 +210,7 @@ kuavo4,321,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,367,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,236,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,344,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,200,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 149 行第 49 维跳变 6.27791 rad（2π=6.28319）
+kuavo4,200,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 149 行第 49 维 3.139→-3.138，Δ=6.2779；两端在 [-π,π] 内且跨过 π"
 kuavo4,31,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,21,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,338,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -264,7 +264,7 @@ kuavo4,30,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TR
 kuavo4,6,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,346,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,71,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,432,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=5.4713（第 172 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+kuavo4,432,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=5.4858（第 172 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
 kuavo4,239,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,68,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,115,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -309,12 +309,12 @@ kuavo4,394,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,79,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,369,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,45,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
-kuavo4,247,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 132 行第 49 维跳变 6.27695 rad（2π=6.28319）
+kuavo4,247,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 132 行第 49 维 -3.138→3.139，Δ=6.2769；两端在 [-π,π] 内且跨过 π"
 kuavo4,460,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,253,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,87,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,241,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,58,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 274 行第 49 维跳变 6.25878 rad（2π=6.28319）
+kuavo4,58,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 274 行第 49 维 3.123→-3.136，Δ=6.2588；两端在 [-π,π] 内且跨过 π"
 kuavo4,160,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,390,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,58,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2313≈2π，两端 -3.124/3.107 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
@@ -331,7 +331,7 @@ kuavo4,148,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,146,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,352,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,118,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,253,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1586≈2π，两端 3.036/-3.122 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,253,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2257≈2π，两端 -3.136/3.090 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,409,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,67,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,95,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
@@ -349,7 +349,7 @@ kuavo4,95,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TR
 droid_100,17,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
 kuavo4,102,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 droid_100,30,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
-kuavo4,392,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=5.8519（第 144 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+kuavo4,392,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=5.6132（第 122 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
 kuavo4,266,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,375,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,50,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -363,7 +363,7 @@ kuavo4,131,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,117,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,389,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,329,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,195,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 328 行第 49 维跳变 6.25939 rad（2π=6.28319）
+kuavo4,195,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 328 行第 49 维 -3.122→3.137，Δ=6.2594；两端在 [-π,π] 内且跨过 π"
 kuavo4,480,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,348,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,328,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -373,7 +373,7 @@ kuavo4,259,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALS
 droid_100,61,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
 kuavo4,400,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,78,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,79,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,第 366 行第 49 维跳变 6.25482 rad（2π=6.28319）
+kuavo4,79,state_wrap,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"第 366 行第 49 维 -3.116→3.139，Δ=6.2548；两端在 [-π,π] 内且跨过 π"
 kuavo4,261,frame_count_abnormal,outputs/verify_kuavo4_full/quality_report.json,review,NEEDS_HUMAN,行数 714 与 meta 一致，异常来自长度分布判断，需人看
 kuavo4,181,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,51,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -399,7 +399,7 @@ kuavo4,307,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,55,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,365,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,335,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,47,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=5.9825≈2π，两端 3.101/-2.882 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,47,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0866≈2π，两端 -3.107/2.980 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,136,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,187,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,271,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -410,7 +410,7 @@ kuavo4,383,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,441,frame_count_abnormal,outputs/verify_kuavo4_full/quality_report.json,review,NEEDS_HUMAN,行数 606 与 meta 一致，异常来自长度分布判断，需人看
 kuavo4,422,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,303,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,379,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1129≈2π，两端 3.025/-3.088 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,379,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1627≈2π，两端 -3.076/3.086 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,7,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,371,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,112,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -437,7 +437,7 @@ kuavo4,228,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,362,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,143,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,448,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,243,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1001≈2π，两端 3.102/-2.998 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,243,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1420≈2π，两端 -3.060/3.082 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,42,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,109,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,468,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -474,11 +474,11 @@ kuavo4,190,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,466,frame_count_abnormal,outputs/verify_kuavo4_full/quality_report.json,review,NEEDS_HUMAN,行数 623 与 meta 一致，异常来自长度分布判断，需人看
 kuavo4,4,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,314,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,195,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=2.4367（第 353 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+kuavo4,195,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,TRUE_SPIKE,Δ=2.5649（第 353 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
 kuavo4,215,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,345,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 pusht,15,action_jump,outputs/badcase_audit/pusht/quality_report.json,keep,TRUE_SPIKE,Δ=82.0000（第 78 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
-kuavo4,110,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0677≈2π，两端 2.927/-3.141 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,110,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0965≈2π，两端 -2.964/3.132 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,308,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,150,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,111,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -528,7 +528,7 @@ kuavo4,277,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 kuavo4,99,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,273,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.2116≈2π，两端 -3.096/3.116 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,459,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,156,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=5.9597≈2π，两端 2.997/-2.963 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,156,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0402≈2π，两端 -3.002/3.038 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,83,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,424,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,120,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0960≈2π，两端 -3.069/3.027 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
@@ -543,7 +543,7 @@ kuavo4,132,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,T
 droid_100,14,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
 kuavo4,149,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,92,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,323,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_FAST_MOTION,Δ=1.0653（第 17 行）后一帧仍同向位移 0.5443，是真实高速动作，不是缺陷
+kuavo4,323,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_FAST_MOTION,Δ=1.0599（第 17 行）后一帧仍同向位移 0.5352，是真实高速动作，不是缺陷
 kuavo4,140,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,361,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,320,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
@@ -554,12 +554,12 @@ droid_100,86,missing_task,outputs/badcase_audit/droid_100/quality_report.json,re
 droid_100,76,missing_task,outputs/badcase_audit/droid_100/quality_report.json,review,TRUE,该集的 tasks 为空
 kuavo4,427,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,270,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,249,action_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_FAST_MOTION,Δ=1.0093（第 230 行）后一帧仍同向位移 0.5027，是真实高速动作，不是缺陷
+kuavo4,249,action_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_FAST_MOTION,Δ=1.1449（第 230 行）后一帧仍同向位移 0.5027，是真实高速动作，不是缺陷
 kuavo4,428,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,157,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,103,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
-kuavo4,271,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1170≈2π，两端 3.024/-3.093 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
-kuavo4,99,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0394≈2π，两端 -2.935/3.104 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,271,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.1862≈2π，两端 -3.050/3.136 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
+kuavo4,99,state_jump,outputs/verify_kuavo4_full/quality_report.json,review,FALSE_WRAP,"Δ=6.0500≈2π，两端 3.067/-2.983 在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）"
 kuavo4,85,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 2 路：observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,407,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"
 kuavo4,213,video_missing,outputs/verify_kuavo4_full/quality_report.json,review,TRUE,"信息里声明 3 路相机，实际缺 3 路：observation.images.cam_front_head_rgb, observation.images.cam_left_wrist_rgb, observation.images.cam_right_wrist_rgb"

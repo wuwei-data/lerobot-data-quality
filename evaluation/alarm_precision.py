@@ -272,9 +272,19 @@ def adjudicate(alarm: dict) -> dict:
             reported = float(examples[0].get("delta"))
             state = to_matrix(table["observation.state"])
             delta, row = find_delta(state, frame, dim, reported)
-            ok = abs(delta - 2 * math.pi) < 0.05
+            prev_value = float(state[row - 1, dim])
+            next_value = float(state[row, dim])
+            # 独立定义，不照抄规则的 2π 容差：两端都落在 [-π,π] 内却单步跨过 π，
+            # 只能是表示层卷绕（该区间里任意两点若 |Δ|>π，必然跨了分支切割）
+            inside = all(-math.pi - 0.01 <= v <= math.pi + 0.01
+                         for v in (prev_value, next_value))
+            ok = inside and delta > math.pi
             verdict = "TRUE" if ok else "FALSE"
-            reason = f"第 {row} 行第 {dim} 维跳变 {delta:.5f} rad（2π={2*math.pi:.5f}）"
+            reason = (f"第 {row} 行第 {dim} 维 {prev_value:.3f}→{next_value:.3f}，"
+                      f"Δ={delta:.4f}；两端在 [-π,π] 内且跨过 π"
+                      if ok else
+                      f"第 {row} 行第 {dim} 维 Δ={delta:.4f}，两端 "
+                      f"{prev_value:.3f}/{next_value:.3f}，不构成表示卷绕")
 
     elif code in ("state_jump", "action_jump"):
         column = "observation.state" if code == "state_jump" else "action"
@@ -292,52 +302,40 @@ def adjudicate(alarm: dict) -> dict:
             verdict, reason = "NEEDS_HUMAN", "缺少帧/维定位或读不到数据"
         else:
             matrix = to_matrix(table[column])
-            best = None
+            # 一个 episode 可能同时有卷绕和真尖峰；按「任一条证据成立即算真报」裁决，
+            # 优先级：真尖峰 > 真实高速动作 > 卷绕重复 > 复算不上
+            rank_names = {0: "TRUE_SPIKE", 1: "FALSE_FAST_MOTION", 2: "FALSE_WRAP", 3: "FALSE"}
+            best_rank, best_reason = 3, "报告的帧/维组合都复算不上"
             for frame, dim, reported in candidates:
                 if dim >= matrix.shape[1]:
                     continue
                 delta, row = find_delta(matrix, frame, dim, reported)
-                err = abs(delta - reported)
-                if best is None or err < best[0]:
-                    best = (err, delta, row, dim, reported)
-            if best is None:
-                verdict, reason = "NEEDS_HUMAN", "报告的维度超出数据宽度"
-            else:
-                err, delta, row, dim, reported = best
                 used = detail.get("thresholds_used") or []
                 threshold = float(used[dim]) if len(used) > dim else None
                 tolerance = max(1e-3, reported * 0.01)
                 prev_value = float(matrix[row - 1, dim])
                 next_value = float(matrix[row, dim])
-                two_pi = 2 * math.pi
-                wrapped = (abs(delta - two_pi) < 0.40 and abs(reported - two_pi) < 0.40
-                           and -3.2 <= prev_value <= 3.2
-                           and -3.2 <= next_value <= 3.2)
-                if err > tolerance and not wrapped:
-                    verdict = "FALSE"
-                    reason = (f"报告的帧/维组合都复算不上：复算 Δ={delta:.4f}，"
-                              f"报告 Δ={reported:.4f}（差 {err:.4f}）")
-                elif wrapped:
-                    # 维度取值落在 [-π, π] 且一次跳了 ≈2π：这是合法角度卷绕，
-                    # 该由 state_wrap 处理；跳变规则在这里是重复报警
-                    verdict = "FALSE_WRAP"
-                    reason = (f"Δ={delta:.4f}≈2π，两端 {prev_value:.3f}/{next_value:.3f} "
-                              "在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）")
-                elif threshold is not None and delta + 1e-9 < threshold:
-                    verdict = "FALSE"
-                    reason = f"复算 Δ={delta:.4f} 未达阈值 {threshold:.4f}"
+                inside = all(-math.pi - 0.01 <= v <= math.pi + 0.01
+                             for v in (prev_value, next_value))
+                wrapped = inside and delta > math.pi and abs(delta - 2 * math.pi) < 0.40
+                nxt = (abs(float(matrix[row + 1, dim] - matrix[row, dim]))
+                       if row + 1 < matrix.shape[0] else 0.0)
+                sustained = threshold is not None and nxt >= threshold * 0.5
+                if wrapped:
+                    rank, text = 2, (f"Δ={delta:.4f}≈2π，两端 {prev_value:.3f}/{next_value:.3f} "
+                                     "在 [-π,π] 内，属合法卷绕（与 state_wrap 重复）")
+                elif abs(delta - reported) > tolerance:
+                    rank, text = 3, (f"复算 Δ={delta:.4f}，与报告 Δ={reported:.4f} 差 "
+                                     f"{abs(delta - reported):.4f}")
+                elif sustained:
+                    rank, text = 1, (f"Δ={delta:.4f}（第 {row} 行）后一帧仍同向位移 {nxt:.4f}，"
+                                     "是真实高速动作，不是缺陷")
                 else:
-                    nxt = (abs(float(matrix[row + 1, dim] - matrix[row, dim]))
-                           if row + 1 < matrix.shape[0] else 0.0)
-                    sustained = threshold is not None and nxt >= threshold * 0.5
-                    if sustained:
-                        verdict = "FALSE_FAST_MOTION"
-                        reason = (f"Δ={delta:.4f}（第 {row} 行）后一帧仍同向位移 {nxt:.4f}，"
-                                  "是真实高速动作，不是缺陷")
-                    else:
-                        verdict = "TRUE_SPIKE"
-                        reason = (f"Δ={delta:.4f}（第 {row} 行）单帧尖峰、下一帧回落，"
-                                  "疑为追踪丢失/重置")
+                    rank, text = 0, (f"Δ={delta:.4f}（第 {row} 行）单帧尖峰、下一帧回落，"
+                                     "疑为追踪丢失/重置")
+                if rank < best_rank:
+                    best_rank, best_reason = rank, text
+            verdict, reason = rank_names[best_rank], best_reason
     else:
         reason = "该规则未纳入自动裁决"
 
