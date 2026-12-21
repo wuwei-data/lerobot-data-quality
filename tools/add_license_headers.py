@@ -16,7 +16,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 TARGET_DIRS = ("pipeline", "adapters", "verticals", "evaluation", "ui")
-TARGET_ROOT_FILES = ("main.py", "export_clean_dataset.py", "generate_report.py")
+TARGET_ROOT_FILES = ("main.py",)
 
 # 目录名命中即整棵跳过
 SKIP_DIR_NAMES = {

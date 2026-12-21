@@ -24,7 +24,7 @@
   （内置默认 1.0 是关节弧度量纲），运行主流水线时用 --config 传入。
 
 与 tools/make_demo_dataset.py 的分工：那个直写 v3 演示集，本模块从采集原始
-格式包转换而来；两边共用的 v3 写盘件在 tools/v3_writer.py。
+格式包转换而来；两边共用的 v3 写盘件在 io_v3/v3_writer.py。
 
 用法：
     python adapters/sim_acquisition.py --sim-root outputs/sim_dataset \
@@ -48,7 +48,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from tools.v3_writer import VideoEncoder, compute_stats, frames_table  # noqa: E402
+from io_v3 import VideoEncoder, compute_stats, frames_table  # noqa: E402
 
 FPS = 30
 CAM = "observation.images.head"

@@ -17,7 +17,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from conftest import build_dataset, smooth_episode
-from export_clean_dataset import _verify_export, main as export_main
+from pipeline.cleaner.export import _verify_export, main as export_main
 from pipeline.schema import REQUIRED_FRAME_COLUMNS, audit_schema
 from pipeline.validator import rules
 from pipeline.validator.types import EpisodeResult

@@ -66,7 +66,7 @@ lerobot-data-quality-view = "verticals.gait_unit.viewer:main"
 # 覆盖率门槛只升不降；当前门槛低于本机基线，留出跨平台差异余量
 [tool.coverage.run]
 branch = true
-source = ["pipeline", "adapters", "verticals"]
+source = ["pipeline", "adapters", "verticals", "physics_core"]
 
 [tool.coverage.report]
 fail_under = 64
@@ -81,4 +81,4 @@ py-modules = ["main"]   # 根目录单文件入口模块
 
 [tool.setuptools.packages.find]
 where = ["."]   # 适配器与垂直产线在仓库根目录
-include = ["pipeline*", "tools*", "ui*", "evaluation*", "adapters*", "verticals*"]   # pipeline 含 cleaner/validator 子包
+include = ["pipeline*", "tools*", "ui*", "evaluation*", "adapters*", "verticals*", "io_v3*", "physics_core*"]   # pipeline 含 cleaner/validator 子包

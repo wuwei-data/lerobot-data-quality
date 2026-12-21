@@ -43,7 +43,7 @@ from common import (
 
 ensure_repo_on_path()
 
-from export_clean_dataset import _verify_export  # noqa: E402
+from pipeline.cleaner.export import _verify_export  # noqa: E402
 from pipeline.cleaner import clean_dataset  # noqa: E402
 from pipeline.loader import load_dataset  # noqa: E402
 

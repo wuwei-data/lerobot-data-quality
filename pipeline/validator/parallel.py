@@ -186,7 +186,7 @@ def validate_episode_worker(
         (episode_index, EpisodeResult, skipped_delta)；skipped_delta 是
         worker 内新发现的「规则跳过原因」，由主进程合并展示。
     """
-    from . import _validate_non_video  # 延迟导入：避免与 validator/__init__ 循环依赖
+    from ._core import _validate_non_video
 
     ep_index, ep_df = job
     shared = _SHARED

@@ -7,18 +7,20 @@
 
 """从 quality_report.json 导出物理子集（默认只剔除 disposition == 'drop'）。
 
+入口：``python -m pipeline.cleaner.export``（原根目录 export_clean_dataset.py 已收编进包）。
+
 与主流程的 cleaner 区别：cleaner 尽量保住数据（repair 修复后保留、review 保留待人工确认），
 本脚本是「按报告导出」——默认只把 drop 的 episode 物理剔除，review/repair 原样保留
 （review 未经人工确认、repair 未应用修复），除非显式加 --drop-review / --drop-repair。
 导出的 episode_index / index / meta 元数据从 0 开始绝对连续重排，避免 ID 错位带进训练。
 
 用法：
-    python export_clean_dataset.py \
+    python -m pipeline.cleaner.export \
         --report outputs/quality_report.json \
         --output_dir ./exported_dataset
 
     # 视频整文件保留时用硬链接省磁盘（跨盘会自动回退复制）
-    python export_clean_dataset.py --report ... --output_dir ... --hardlink
+    python -m pipeline.cleaner.export --report ... --output_dir ... --hardlink
 
 产物是标准 v3 布局（data/ + meta/ + videos/），stats.json 在导出数据上重算，
 另带 cleaning_summary.md 记录剔除了哪些 episode、释放了多少帧。

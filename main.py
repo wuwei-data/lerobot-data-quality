@@ -39,15 +39,15 @@ from pipeline import pointcloud as pointcloud_mod
 from pipeline import policy as policy_mod
 from pipeline import reporter as reporter_mod
 from pipeline import visualizer as visualizer_mod
-from pipeline.config import cfg_get, load_config
-from pipeline.loader import DatasetFormatError, load_dataset
-from pipeline.manifest import (
+from pipeline import cfg_get, load_config
+from pipeline import DatasetFormatError, load_dataset
+from pipeline import (
     MANIFEST_FILENAME,
     QualityManifest,
     cleaning_signature,
     config_digest,
 )
-from pipeline.validator import validate_dataset
+from pipeline import validate_dataset
 
 LOG = logging.getLogger("pipeline")
 
@@ -323,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
 
     validation_dict = validation.to_dict()
     save_intermediate(output_dir, "02_validation_result.json", validation_dict)
-    from pipeline.validator.physics import write_metrics_csv
+    from pipeline import write_metrics_csv
     phys_csv = write_metrics_csv(validation, output_dir)
     if phys_csv:
         print(f"  物理指标表    : {phys_csv}")

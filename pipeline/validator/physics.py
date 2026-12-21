@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 
 from ..config import cfg_get
-from verticals.gait_unit import physics as phys  # 绝对导入：pipeline 是顶层包
+from physics_core import physics as phys  # 独立中立层：pipeline 不再反向依赖 verticals
 from .types import DatasetIssue, EpisodeResult, ValidationResult
 
 LOG = logging.getLogger(__name__)

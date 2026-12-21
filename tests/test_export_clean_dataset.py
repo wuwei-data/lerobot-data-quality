@@ -9,7 +9,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from export_clean_dataset import main
+from pipeline.cleaner.export import main
 
 from conftest import build_dataset, smooth_episode
 

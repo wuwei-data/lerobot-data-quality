@@ -8,7 +8,7 @@
 
 """交互式质检 Dashboard：在线浏览每个 episode 的 action/state 曲线与视频片段。
 
-与 ``generate_report.py`` 的区别：后者是「一次性渲染的静态 HTML 快照」，本文件是
+与 ``ui.report_html``（原根目录 generate_report.py）的区别：后者是「一次性渲染的静态 HTML 快照」，本文件是
 「常驻服务 + 按需取数」——动作曲线直接从数据集 parquet 里按 episode 流式读取，
 视频通过 HTTP Range 转发给浏览器做片段预览，数据量大时不会把整份数据集塞进内存。
 

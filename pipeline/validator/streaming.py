@@ -88,8 +88,8 @@ def validate_dataset_streaming(
     only: Iterable[int] | None = None,
 ) -> ValidationResult:
     """与 validate_dataset 同签名的流式实现（入参语义一致）。"""
-    # 避免与包 __init__ 循环导入：运行期再取共享的逐 episode 实现
-    from . import _corrupted_episode_map, _refresh_duplicate, _run_video_checks, _validate_non_video
+    # 共享的逐 episode 实现已下沉到 _core，直接导入，无循环依赖
+    from ._core import _corrupted_episode_map, _refresh_duplicate, _run_video_checks, _validate_non_video
     from .physics import apply_systemic_guard
 
     config = config or load_config(robot_type=dataset.info.get("robot_type"))

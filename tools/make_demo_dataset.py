@@ -34,7 +34,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-from tools.v3_writer import VideoEncoder, compute_stats, frames_table  # noqa: E402
+from io_v3 import VideoEncoder, compute_stats, frames_table  # noqa: E402
 
 FPS = 30
 JOINTS = 7

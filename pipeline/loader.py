@@ -915,6 +915,10 @@ def _discover_data_files(root: Path, info: dict) -> list[Path]:
     return found
 
 
+#: 公共别名：跨子包（如 pipeline.pointcloud）枚举数据分片时使用，勿再直接引用私有名
+discover_data_files = _discover_data_files
+
+
 def _discover_videos(root: Path) -> dict[str, dict[tuple[int, int], Path]]:
     """camera_key -> {(chunk, file): path}。兼容 v3 和 v2.1 两种命名。"""
     index: dict[str, dict[tuple[int, int], Path]] = {}

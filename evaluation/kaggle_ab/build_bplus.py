@@ -59,7 +59,7 @@ from common import EVAL_EPISODES_JSON, EVAL_WINDOWS_JSON, OUT, dump_json, ensure
 
 ensure_repo_on_path()
 
-from export_clean_dataset import _verify_export  # noqa: E402
+from pipeline.cleaner.export import _verify_export  # noqa: E402
 
 SRC = OUT / "so101_clean_v2"          # B′：106 集 / 55,632 帧
 DS_A = OUT / "so101_minrepair"        # A：157 块 / 81,229 帧（对照目标）

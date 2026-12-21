@@ -112,7 +112,7 @@ def read_info(root: Path) -> dict[str, Any]:
 
 def discover_data_files(root: Path, info: dict[str, Any]) -> list[Path]:
     """枚举 data/*.parquet 文件。"""
-    from ..loader import _discover_data_files as discover
+    from ..loader import discover_data_files as discover
     return discover(root, info)
 
 

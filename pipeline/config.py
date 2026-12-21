@@ -28,6 +28,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "spike_ratio": 3.0, "spike_window": 3, "discrete_max_unique": 3,
             # ±π 卷绕豁免的端点容差（rad）：两侧端点距 ±π 与 |Δ| 距 2π 都须在容差内
             "wrap_endpoint_tol": 0.05,
+            # 采样点落在边界内侧时的放宽量（rad）：真机 120Hz 下卷绕前后两帧往往
+            # 停在 −3.07 / +3.03，距 ±π 有 0.07~0.11，严格端点容差抓不到；
+            # 只要两端都在 [−π,π] 内且 |Δ| 距 2π 不超过该值，仍判为表示卷绕
+            "wrap_slack": 0.30,
         },
         # 时间戳：允许的单步偏差比例（掉帧/抖动容忍）
         "timestamp": {"step_tolerance_ratio": 0.25},
@@ -484,3 +489,29 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
         else:
             out[key] = copy.deepcopy(value)
     return out
+
+
+@dataclass(frozen=True)
+class QualityConfig:
+    """配置只读视图（渐进式对象化，P1-2）。
+
+    推荐新代码用 ``cfg = QualityConfig.from_merged(load_config(...))`` 拿到带类型的只读对象：
+    ``cfg.get("thresholds.min_frames")`` 等价现有 ``cfg_get``，``cfg.section("physics")`` 取顶层段，
+    ``cfg.raw`` 取完整 merged dict（深拷贝，外部改动不影响视图）。现有 ``cfg_get(config, ...)``
+    调用保持不动，可逐步迁移，避免一次性重写 40+ 个调用点。
+    """
+
+    raw: dict[str, Any]
+
+    @classmethod
+    def from_merged(cls, merged: dict[str, Any]) -> "QualityConfig":
+        return cls(raw=copy.deepcopy(merged or {}))
+
+    def get(self, dotted: str, default: Any = None) -> Any:
+        """按点路径取值，语义与 ``cfg_get`` 一致。"""
+        return cfg_get(self.raw, dotted, default)
+
+    def section(self, name: str) -> dict[str, Any]:
+        """取顶层配置段（缺失或非 dict 时返回空 dict）。"""
+        value = self.raw.get(name)
+        return value if isinstance(value, dict) else {}

@@ -6,15 +6,17 @@
 #
 #     http://www.apache.org/licenses/LICENSE-2.0
 
-"""generate_report.py — 把质检流水线的产物渲染成单文件 HTML 可视化大屏。
+"""ui.report_html — 把质检流水线的产物渲染成单文件 HTML 可视化大屏。
+
+入口：``python -m ui.report_html``（原根目录 generate_report.py 已收编进 ui 包）。
 
 读取 --output_dir 下的 quality_manifest.json（每个 episode 的 decision）与
 pointcloud_review_queue.csv，可选 quality_report.json / pointcloud_report.json
 补充顶部大盘数据。
 
 用法：
-    python generate_report.py --output_dir outputs_fault
-    python generate_report.py --output_dir outputs_fault --report my_report.html --top 30
+    python -m ui.report_html --output_dir outputs_fault
+    python -m ui.report_html --output_dir outputs_fault --report my_report.html --top 30
 
 纯标准库，不依赖后端与 Jinja2；图表用 ECharts（CDN），无网络时表格仍可读。
 """
@@ -308,7 +310,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <div class="legend">__LEGEND__</div>
 </section>
 
-<footer>由 generate_report.py 渲染 ｜ 数据源：quality_manifest.json + pointcloud_review_queue.csv（+ 可选 quality/pointcloud 报告）</footer>
+<footer>由 ui.report_html 渲染 ｜ 数据源：quality_manifest.json + pointcloud_review_queue.csv（+ 可选 quality/pointcloud 报告）</footer>
 
 <script>
 // 由 Python 注入的聚合数据
