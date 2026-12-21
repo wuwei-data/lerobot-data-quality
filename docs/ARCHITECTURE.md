@@ -163,9 +163,9 @@ BEHAVIOR-1K 这类数据集的 `meta/episodes` 用全局 episode ID（420010, 42
 
 ### 4.1 规则即插件
 
-新增一条规则的路径是固定的：在 `RULES` 表登记代码/标签/严重度 → 在 `rules.py` 写检查函数并产出证据 → 在配置里加默认值与严重度 → 在 `policy.py` 声明可修复性。规则的全局统计依赖（如指纹预计算）收敛在 `DatasetContext.build`，流式和并行执行路径自动继承，不需要重写调度逻辑。
+新增一条规则的路径是固定的：在 `RULES` 表登记代码/标签/严重度 → 在 `rules/` 子包按主题写检查函数并产出证据（跳变 `_jump.py`、数值/时间戳 `_numeric.py`、结构与对齐 `_structure.py`、视频 `_video.py`、公共工具 `_common.py`）→ 在配置里加默认值与严重度 → 在 `policy.py` 声明可修复性。规则的全局统计依赖（如指纹预计算）收敛在 `DatasetContext.build`，流式和并行执行路径自动继承，不需要重写调度逻辑。
 
-例外是 `phys_penetration`：它依赖可选 MuJoCo 与 URDF，默认关闭，实现放在 `pipeline/validator/physics.py`，计算核心在 `verticals/gait_unit/physics.py`；接入点仍是三条执行路径共用的 `_validate_non_video`。阈值与 §17 的物理回放口径一致，指标另写 `phys_metrics.csv`，不进 `reasons` 的数据集级字段。
+例外是 `phys_penetration`：它依赖可选 MuJoCo 与 URDF，默认关闭，实现放在 `pipeline/validator/physics.py`，计算核心在独立中立层 `physics_core/physics.py`（`verticals/gait_unit/physics.py` 仅保留薄封装 re-export，pipeline 与 verticals 共同依赖 physics_core，不再反向依赖）；接入点仍是三条执行路径共用的 `_validate_non_video`。阈值与 §17 的物理回放口径一致，指标另写 `phys_metrics.csv`，不进 `reasons` 的数据集级字段。
 
 ### 4.2 配置分层
 
@@ -202,7 +202,7 @@ BEHAVIOR-1K 这类数据集的 `meta/episodes` 用全局 episode ID（420010, 42
 
 ## 6. 质量保障
 
-- 529 个单元/集成测试（2026-12-08），覆盖串行与并行一致性、断点续传逐位一致、容错注入、配置回退；CI 强制分支覆盖率门槛 64%；
+- 692 个单元/集成测试（2026-12-21），覆盖串行与并行一致性、断点续传逐位一致、容错注入、配置回退、依赖方向契约；CI 强制分支覆盖率门槛 64%；
 - 并发结果与串行逐位一致（future 完成顺序不确定，归并后按键排序重建）；
 - 报告含数据集结构指纹（info.json 字节 + episode/帧计数 + 全部分片的相对路径、大小、mtime，不是全量内容哈希）、配置快照、自适应阈值推导依据，历次运行可 diff；
 - 任意单点文件损坏都不中断流水线，只产生带证据的处置结论。

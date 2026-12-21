@@ -93,7 +93,7 @@ python main.py --dataset_path demo_dataset --output_dir outputs/demo --no-cli
 
 | 症状 | 只读这一段 |
 |---|---|
-| 不知道某条规则为什么报警 | `pipeline/validator/rules.py` 里对应函数 |
+| 不知道某条规则为什么报警 | `pipeline/validator/rules/` 里对应函数（按主题分 `_jump` / `_numeric` / `_structure` / `_video`） |
 | 不知道某条为什么是 review 而不是 drop | `policy.py` 的 `_decide_one` + `HARD_DROP_CODES` |
 | 清洗后数字对不上 | 本页第 6 节不变量，再看 `cleaner/meta.py` |
 | 报告字段不认识 | `reporter.py` 里 `report["summary"]` 的构造 |

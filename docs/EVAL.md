@@ -162,7 +162,7 @@ python main.py --dataset_path data/gym_xarm_pointcloud --output_dir outputs_pc_f
 |---|---|---|---|
 | M1 | `missing_task` 在 libero 上命中 **1693/1693**。`--streaming` 把 health 判成 `severe`、valid_ratio 0.0，建议「先修采集流程再清洗」；默认全量模式对同一份数据判 keep 1692 / review 0 | [loader.py:342](../pipeline/loader.py) `task_of()` 只有两条解析路径：`meta/episodes` 的 `tasks` 列，或逐帧 `task_index`。libero 的 `meta/episodes` 14 列里没有任何 task 列，只能走逐帧；而 [precheck.py:96](../pipeline/precheck.py) 用 `load_frames=False` 加载、流式路径同样不把整表读进内存 → 两条路同时断掉，返回空串 | 全量模式 `reason_frequency.missing_task = 0`，`--streaming` = 1693，precheck = 1692 条 review；连**清洗产物的自动复检**都被它判成 `review 1692`（见下方「清洗产物复检」）。dual-lidar 有 `tasks` 列（`['bimanual umi demo']`），三种模式全是 0 |
 | M2 | 全量模式报 `stats_stale`：`max_relative_deviation = 0.4809`（容差 0.05）、`worst_dims = [4,5,2]`，但 `stats.json` 其实是**对的** | [context.py:372](../pipeline/validator/context.py) 取 `stale_stats.sample_episodes`（默认 200）个 episode 算均值，取的是**前缀**而非随机样本；libero 按任务排序，前 200 集只覆盖部分任务 → 前缀有偏。同函数 :363-371 已经承认「子集均值与全量 stats 不可比」，但只在用户传 `--max_episodes` 时跳过，没管自己的 200 集上限 | 我按前缀长度独立重算：200→**0.4809**（与报告逐位吻合）、400→0.3486、800→0.2364、全量 1693→**0.0002**。偏差随样本增大单调收敛 = 抽样偏差，不是 stats 过期。产物未受损：cleaner 从清洗后数据整体重算 stats（[meta.py:209](../pipeline/cleaner/meta.py)），假阳性只停在报告文本里。**同一条规则已经出过两次假阳性**：[POSTMORTEM 案例 2](POSTMORTEM.md) 修的是分母（`\|Δ\|/\|mean\|` → `\|Δ\|/max(\|mean\|,std)`，913 → 0.99），这次是分子——分母修好后残余的 0.15 / 0.48 这类数，来源就是前缀样本本身有偏 |
-| M3 | 全场唯一的 drop：ep306 有 505 帧，超自适应上限 496 达 **1.8%**，直接判 error 剔除 | `frame_count` 的 MAD 上限算在**跨任务池化**分布上（median=140 mad=30）。全库最长的 6 集（505/466/458/457/455/450）**全部**属于 task 6「put both moka pots on the stove」；该任务 29 集、长度中位 401，是全局中位的 2.9 倍 → 最难的任务类别被当成了分布尾部 | 方向不对称本身是刻意设计（[rules.py:360-362](../pipeline/validator/rules.py)：过短降 warning 交人审、过长保持 error 剔除，注释里还专门点了 LIBERO）；但过长侧没有 `action_jump` 那种 <1.5× 边际降级。报告证据含 median/mad/bounds，**不含 task_index**，复核者看得见 1.8% 的边距、看不见它为什么长 |
+| M3 | 全场唯一的 drop：ep306 有 505 帧，超自适应上限 496 达 **1.8%**，直接判 error 剔除 | `frame_count` 的 MAD 上限算在**跨任务池化**分布上（median=140 mad=30）。全库最长的 6 集（505/466/458/457/455/450）**全部**属于 task 6「put both moka pots on the stove」；该任务 29 集、长度中位 401，是全局中位的 2.9 倍 → 最难的任务类别被当成了分布尾部 | 方向不对称本身是刻意设计（[rules/_numeric.py:105-115](../pipeline/validator/rules/_numeric.py)：过短降 warning 交人审、过长保持 error 剔除，注释里还专门点了 LIBERO）；但过长侧没有 `action_jump` 那种 <1.5× 边际降级。报告证据含 median/mad/bounds，**不含 task_index**，复核者看得见 1.8% 的边距、看不见它为什么长 |
 | M4 | dual-lidar 根本没有 `action` 列，但 20 条检查里只有 1 条被标成 skipped | [validator/\_\_init\_\_.py:308](../pipeline/validator/__init__.py) 的无 action 分支只塞了 `action_jump` 一个代理键；[reporter.py:152](../pipeline/reporter.py) 的 `status` 就是对 `skipped_checks` 做成员判断 → `nan_action`、`duplicate_episode` 显示 `enabled / 0 命中`，而这两个函数只在 action 分支内调用（:300、:306） | `checks` 数组 19 条 enabled + 1 条 skipped，逐条回看调用点才确认虚报的是这 2 条。`static_episode` 标 enabled 是**对的**，state 分支同样调用它（:288） |
 
 M1 和 M4 的错误方向更危险：把没跑过的检查报成「跑过且通过」。
@@ -264,7 +264,7 @@ python main.py --dataset_path data/hf_retest/tokyo_u_lsmo --output_dir outputs_h
 
 ## 5. 测试与 CI
 
-- **529 个用例 / 68 个测试文件**（2026-12-08 `python -m pytest tests` 实测全绿）。逐文件数量以 collect 输出为准，文档不保留会过期的分项小计。
+- **692 个用例 / 83 个测试文件**（2026-12-21 `python -m pytest tests` 实测全绿）。逐文件数量以 collect 输出为准，文档不保留会过期的分项小计。
   - `tests/test_rosbag_loader_e2e.py` 需可选依赖 `rosbags`，本机未装时模块顶层 `importorskip` 会在收集阶段整文件跳过。
 - 覆盖率 **73.73%**（branch=true；2026-11-13 那次 CI 运行 `Required test coverage of 64.0% reached. Total coverage: 73.73%`，门槛由 pyproject 的 `fail_under=64` 强制，只升不降）
   - 这个数需装 `requirements-dev.txt` 后跑 `python -m pytest tests -q --cov --cov-branch` 复算，或直接看 Actions 最新 CI 日志（CI 三个 Python 版本都装了 `rosbags`）。
@@ -370,6 +370,36 @@ python tools/benchmark_reader.py --dataset data/stress --n-files 5 --repeat 2
    才读取全部列，线上路径的实际内存更低。
 4. **代价可控**：流式牺牲了随机访问和“读完即拿 DataFrame”的便利，换来常数级内存；对
    需要反复交互分析的场景仍可先用 DuckDB 聚合，再按需物化小结果。
+
+### 8.3 体量缩放实测：13.5 GB → 107.9 GB（2026-12-16）
+
+§8.1 用 0.5 GB 样本推出「内存不随数据集增长」是**外推**。这里把它做成实测：
+把 `data/stress` 的 184 个 parquet（13.49 GB）用硬链接放大到 1/2/4/8 份
+（硬链接共享 inode，不占额外磁盘），每个档位在独立子进程中只扫质检需要的
+7 列（`observation.state/action/timestamp/frame_index/episode_index/index/task_index`），
+每 10 ms 采样 RSS 峰值。复现：
+
+```bash
+python tools/benchmark_scale.py --source data/stress --scale 1 2 4 8 \
+    --batch-size 256 --json-out reports/scale_benchmark.json
+```
+
+| 倍数 | 体量 (GB) | 文件数 | 行数 | 耗时 (s) | 吞吐 (MB/s) | 峰值 RSS (MB) | 增量 RSS (MB) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 13.5 | 184 | 1,382,019 | 6.9 | 2002 | 140 | 94 (1.00x) |
+| 2 | 27.0 | 368 | 2,764,038 | 14.2 | 1944 | 148 | 102 (1.08x) |
+| 4 | 54.0 | 736 | 5,528,076 | 27.7 | 1994 | 175 | 129 (1.37x) |
+| 8 | 107.9 | 1472 | 11,056,152 | 55.1 | 2006 | 212 | 166 (1.76x) |
+
+**读法（不要过度声称）**：体量放大 8 倍，耗时严格线性（6.9 → 55.1 s），
+吞吐稳定在约 2000 MB/s；内存增量从 94 MB 到 166 MB，是 **1.76x 而非 8x**，
+即**次线性**。增长部分来自文件句柄、batch 对象与分配器缓存，不是逐行驻留——
+若为逐行驻留，8 倍数据应把增量推到约 750 MB 以上。所以正确结论是
+「内存与体量近似无关、呈次线性增长」，**不是**「完全持平」，面试时不要说成常数。
+
+边界：硬链接放大的是扫描规模，不引入新缺陷类型，因此本实验只证明内存与吞吐的
+缩放律，不证明「100 GB 数据里没有没见过的脏法」——后者是数据多样性问题，
+靠缺陷注入与先观察后干预的流程解决，与规模无关。
 
 > 本节的两组测量。「清洗让数据变好」这种话最容易自证，所以同一份数据量了两次：
 > §9 是流水线的真实默认行为（只剔除 `drop`，`review` 原样留在产物里），
@@ -1041,4 +1071,4 @@ episode 级阈值实测：滑移 p95 >0.3 m/s 命中 10/38，其中 9 条是现�
 - 顺带修正 `check_channels` 的关节限位容差：容器 state 是 float32，2.8798 存成 2.87980008，无容差时会报 8.1e-08 rad 的假越限；现在默认容差 1e-5 rad。主链路 `check_joint_limits` 默认容差 1e-6，本就不受影响。
 - 前置修复：`policy._decide_one` 第 7 步现在保证软规则与普通 warning 混合时，`--on-review drop` 也不会整集剔除；`state_jump` 同样受益。
 - 端到端验证：`python main.py --dataset_path data/chingmu_classical_dance --config <启用 physics 的配置> --skip-clean --skip-pointcloud --skip-plots --no-cli` 退出码 0，产出 `phys_metrics.csv`，ep11 的穿透证据进入 `review_queue.csv` 且处置为 review。
-- 测试证据：`python -m pytest -q --tb=short --basetemp=/tmp/lerobot_pytest_clean` → **690 passed，EXIT=0**。本机不加 `--basetemp` 时退出码恒为 1，是工作区 safe-delete 钩子拦截 pytest 清理临时目录（count>50），与代码无关；`--basetemp` 绕开该钩子后是干净的全绿。CI 若没有同款钩子，直接跑 `pytest -q` 即可；提交前请用这条命令复核退出码。
+- 测试证据：`python -m pytest -q --tb=short --basetemp=/tmp/lerobot_pytest_clean` → **692 passed，EXIT=0**。本机不加 `--basetemp` 时退出码恒为 1，是工作区 safe-delete 钩子拦截 pytest 清理临时目录（count>50），与代码无关；`--basetemp` 绕开该钩子后是干净的全绿。CI 若没有同款钩子，直接跑 `pytest -q` 即可；提交前请用这条命令复核退出码。

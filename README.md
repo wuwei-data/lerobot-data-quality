@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-669%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-692%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -48,7 +48,7 @@
 
 - 核心引擎：自适应阈值（median ± k·MAD）与四档处置 keep / repair / review / drop，能用修复解决的不删；`--streaming` 按 parquet 分片扫描、点云按 batch 流式处理，逐帧表不驻留内存；并发结论与串行逐位一致，`--incremental` 复用已算结论；`precheck()` 可接 CI
 - 可扩展：`adapters/`（ROS Bag / FZMotion / MotionDecode）与 `verticals/gait_unit/`（光捕第二产线）同主线零依赖；适配器只把异构数据读成帧表，缺陷统一交下游规则裁决
-- 闭环评估：Kaggle 上训 SmolVLA 做 A/B 对照，最小修复臂优于完整清洗臂（同 epoch −0.021，t=−5.45），多 seed 复验 −0.0199 ± 0.0023；窗口级 DiD（−0.046，t=−3.76）说明被 drop 的窗口仍携带可学习信号，处置政策据此改为 repair-not-drop
+- 闭环评估：Kaggle 上训 SmolVLA 做 A/B 对照，最小修复臂优于完整清洗臂（同 epoch −0.021，t=−5.45），多 seed 复验 −0.0199 ± 0.0023；等量对照 B+（重复好集补到同帧数）与 B′ 不可分辨（−0.0009，t=−0.19），数据量解释被排除；集级聚类后 t=−2.24（n=15，边缘显著），效应量按 −0.015 ~ −0.021 引用。窗口级 DiD（−0.046，t=−3.76）**提示**被 drop 的窗口仍携带可学习信号，处置政策据此改为 repair-not-drop。未剥离的混杂：A 用源视频透传，B/B′/B+ 来自清洗器重编码产物，带 −1..−13 帧时间戳漂移（**代码侧已修**：`84daa17` 帧数精确化 + `65fa94a` 段首 pts 归零，`tests/test_cleaner_concat_frames.py` 覆盖；受影响的是用修复前 v1 产物训练的 B 臂，要消掉这层混杂需用 v2 产物重跑对照），因此该结论按「提示」而非「证明」引用，详见 [results.md](evaluation/kaggle_ab/results.md#效应分解诚实的归因口径)
 - 规模权衡：结构错位（多段 take、视频窗口漂移、时间轴/索引不一致）在小数据集上默认 repair 以保住多样性；总帧数超过 `defaults.scale_policy` 阈值（默认 100 万帧）时改判 drop，因为重编码的算力开销与 PTS 偏移风险随规模放大
 - 训练侧供给：清洗产物可直接压成行区间索引（每集 → 文件/偏移/长度 + 视频窗口），按帧预算组批、线程预取 + 行组合并 + 行组缓存；`data/libero`（27.3 万帧）实测 62k → 1.48M 帧/秒（对比逐集 pandas 全列读，约 24×），解压字节 264.8 MB → 53.4 MB，见[训练侧供给](#训练侧供给)
 
@@ -115,7 +115,7 @@ docker run --rm -v /path/to/dataset:/data:ro -v /path/to/outputs:/outputs \
 |---|---|
 | demo_dataset（36 ep / 3008 帧） | 注入 13 处异常命中 12 处，0 误报；清洗后 29 ep / 2393 帧 |
 | 真实数据集编号错位（behavior1k，14 GB / 200 ep） | 修复前 200/200 error、建议删光；自动对齐后保留 195 / 复核 5 / 剔除 0 |
-| Kaggle A/B（SmolVLA） | 最小修复臂 A 显著优于完整清洗臂 B′：−0.021（t=−5.45），multi-seed −0.0199 ± 0.0023，DiD −0.046（t=−3.76），详见 [results.md](evaluation/kaggle_ab/results.md) |
+| Kaggle A/B（SmolVLA） | 最小修复臂 A 优于完整清洗臂 B′：−0.021（t=−5.45），multi-seed −0.0199 ± 0.0023；等量对照排除数据量（B+−B′ = −0.0009）；集级聚类后 t=−2.24。差距里仍混着两臂视频处理方式不同（源字节透传 vs 重编码）带来的漂移，按「提示」引用，详见 [results.md](evaluation/kaggle_ab/results.md) |
 | 光捕（gait_unit） | LAFAN1 77 段校准 + 385 次注入基准：时间戳类查全 95–100%、漂移 90%、joint_limit 37–50%（约一半为自动命中）；LAFAN1 校准带不能直接迁移到厂商重定向数据 |
 | 成功标签审计（droid_100 / pusht） | droid_100：保留档 45/45 成功、复核档 36/54、剔除档 0/1；pusht 导出的 `next.success` 全为 False，判为标签退化，不计算成功率。见 [badcase_success_audit.md](reports/badcase_success_audit.md) |
 
@@ -202,7 +202,7 @@ python -m pipeline.lineage --outputs outputs --format mermaid       # 画图
 python -m pipeline.lineage --outputs outputs ingest_work --format json
 ```
 
-统计里单独给出两个缺口：**断链**（节点记录的路径已不存在）和**孤立**（产物没有上游，连数据集路径都没有）。装了 `catalog` 的话，节点和边会注册成 `lineage_nodes` / `lineage_edges` 两个视图，可以直接 SQL 查上游。模型、字段与边界见 [docs/LINEAGE.md](docs/LINEAGE.md)。
+统计里单独给出三个缺口：**断链**（节点记录的路径已不存在）、**孤立**（产物没有上游，连数据集路径都没有）、**身份冲突**（同一路径在不同运行里内容不同——数据集节点按「路径 + 报告指纹」建，内容变了就拆成两个节点，而不是让旧运行的边悄悄指向新内容）。装了 `catalog` 的话，节点和边会注册成 `lineage_nodes` / `lineage_edges` 两个视图，可以直接 SQL 查上游。模型、字段与边界见 [docs/LINEAGE.md](docs/LINEAGE.md)。
 
 ## HTTP API（可选）
 
@@ -383,10 +383,12 @@ python -m verticals.gait_unit.report \
 
 ```bash
 pip install -e . && pip install -r requirements-dev.txt
-python -m pytest tests      # 669 passed
+python -m pytest tests      # 692 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。
+
+分层契约由 [tests/test_architecture.py](tests/test_architecture.py) 强制：`pipeline` 不反向依赖 `verticals`、`adapters` 不依赖 `tools`、`verticals` 不依赖 `pipeline`、`main` 只走包门面；物理核心 `physics_core/` 与 v3 写盘 `io_v3/` 是这两条依赖关系的中立层。
 
 ## 文档导航
 

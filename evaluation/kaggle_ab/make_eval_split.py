@@ -52,7 +52,10 @@ from pipeline.loader import load_dataset  # noqa: E402
 def sample_windows(lengths: list[int]) -> list[dict]:
     """每集分层均匀抽窗口：范围等分成 n_k 段，每段内 uniform 取一个起点。
 
-    分层保证窗口在整集铺开（起点间隔 >= 段长，远大于 HORIZON），统计上接近独立。
+    分层只保证窗口在整集铺开，**不保证窗口相互独立**：按当前数据实测，均集约
+    522 帧、每集 21 个窗口，起点间隔约 22 帧，小于 HORIZON=50，相邻窗口的
+    action chunk 会重叠约 28 帧。因此配对统计不能把窗口当独立样本，显著性
+    必须按 episode 聚类（见 analyze_badgood 的集级重算，n=15）。
     320 = 15*21 + 5：每集 21 个，余 5 个按 seeded 顺序补给前 5 集。
     """
     rng_extra = random.Random(f"lerobot-ab:{EVAL_SEED}:extra")
