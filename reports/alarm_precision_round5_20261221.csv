@@ -1,0 +1,20 @@
+﻿dataset_tag,episode,code,report,disposition,verdict,reason
+g1_apple_v3,73,action_jump,outputs/audit_r5_g1_apple_v3/quality_report.json,keep,TRUE_SPIKE,Δ=1.6053（第 30 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_inspire_cube,0,frame_count_abnormal,outputs/audit_r5_g1_inspire_cube/quality_report.json,drop,NEEDS_HUMAN,行数 237 与 meta 一致，异常来自长度分布判断，需人看
+g1_inspire_cube,0,static_episode,outputs/audit_r5_g1_inspire_cube/quality_report.json,drop,TRUE,action 各维标准差最大值 0.000e+00
+g1_plate,39,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 567 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,54,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 576 与 meta 一致，异常来自长度分布判断，需人看
+g1_apple_v3,18,action_jump,outputs/audit_r5_g1_apple_v3/quality_report.json,keep,TRUE_SPIKE,Δ=1.6520（第 125 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_apple_v3,6,action_jump,outputs/audit_r5_g1_apple_v3/quality_report.json,keep,TRUE_SPIKE,Δ=1.5782（第 119 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so101_pickplace,11,action_jump,outputs/audit_r5_so101_pickplace/quality_report.json,keep,TRUE_SPIKE,Δ=13.5240（第 77 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_plate,37,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 557 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,51,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 569 与 meta 一致，异常来自长度分布判断，需人看
+g1_apple_v3,117,action_jump,outputs/audit_r5_g1_apple_v3/quality_report.json,keep,TRUE_SPIKE,Δ=1.5924（第 148 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_apple_v3,120,action_jump,outputs/audit_r5_g1_apple_v3/quality_report.json,keep,TRUE_SPIKE,Δ=1.6360（第 83 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_plate,50,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 577 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,57,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 538 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,52,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 577 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,58,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 530 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,48,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 564 与 meta 一致，异常来自长度分布判断，需人看
+g1_apple_v3,126,frame_count_abnormal,outputs/audit_r5_g1_apple_v3/quality_report.json,review,NEEDS_HUMAN,行数 368 与 meta 一致，异常来自长度分布判断，需人看
+g1_plate,47,frame_count_abnormal,outputs/audit_r5_g1_plate/quality_report.json,review,NEEDS_HUMAN,行数 559 与 meta 一致，异常来自长度分布判断，需人看
