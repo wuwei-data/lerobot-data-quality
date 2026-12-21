@@ -1,0 +1,30 @@
+﻿dataset_tag,episode,code,report,disposition,verdict,reason
+pc_v0,6,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=1.1744（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,55,frame_count_abnormal,outputs/audit_r4_so100/quality_report.json,drop,NEEDS_HUMAN,行数 141 与 meta 一致，异常来自长度分布判断，需人看
+pc_v0,28,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.9518（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,20,frame_count_abnormal,outputs/audit_r4_so100/quality_report.json,review,NEEDS_HUMAN,行数 1 与 meta 一致，异常来自长度分布判断，需人看
+pc_v0,4,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.7332（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,38,frame_count_abnormal,outputs/audit_r4_so100/quality_report.json,drop,NEEDS_HUMAN,行数 28 与 meta 一致，异常来自长度分布判断，需人看
+g1_apple,18,action_jump,outputs/audit_r4_g1/quality_report.json,keep,TRUE_SPIKE,Δ=1.6520（第 125 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,30,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=1.5053（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,55,static_episode,outputs/audit_r4_so100/quality_report.json,drop,TRUE,action 各维标准差最大值 0.000e+00
+so100_stack,37,frame_count_abnormal,outputs/audit_r4_so100/quality_report.json,drop,NEEDS_HUMAN,行数 14 与 meta 一致，异常来自长度分布判断，需人看
+pc_v0,27,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.8595（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,47,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.9775（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,41,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.7844（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_apple,120,action_jump,outputs/audit_r4_g1/quality_report.json,keep,TRUE_SPIKE,Δ=1.6360（第 83 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,51,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.8109（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,29,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=1.0130（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_apple,126,frame_count_abnormal,outputs/audit_r4_g1/quality_report.json,review,NEEDS_HUMAN,行数 368 与 meta 一致，异常来自长度分布判断，需人看
+g1_apple,6,action_jump,outputs/audit_r4_g1/quality_report.json,keep,TRUE_SPIKE,Δ=1.5782（第 119 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,39,static_episode,outputs/audit_r4_so100/quality_report.json,drop,TRUE,action 各维标准差最大值 0.000e+00
+pc_v0,25,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=1.1708（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,37,static_episode,outputs/audit_r4_so100/quality_report.json,drop,TRUE,action 各维标准差最大值 0.000e+00
+pc_v0,36,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.6695（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,42,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.6232（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,40,action_jump,outputs/audit_r4_so100/quality_report.json,keep,TRUE_SPIKE,Δ=4.1309（第 49 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+so100_stack,38,static_episode,outputs/audit_r4_so100/quality_report.json,drop,TRUE,action 各维标准差最大值 0.000e+00
+g1_apple,117,action_jump,outputs/audit_r4_g1/quality_report.json,keep,TRUE_SPIKE,Δ=1.5924（第 148 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,23,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.9696（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+g1_apple,73,action_jump,outputs/audit_r4_g1/quality_report.json,keep,TRUE_SPIKE,Δ=1.6053（第 30 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置
+pc_v0,26,state_jump,outputs/audit_r4_pc/quality_report.json,review,TRUE_SPIKE,Δ=0.6607（第 1 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置

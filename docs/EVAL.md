@@ -327,6 +327,9 @@ python main.py --dataset_path data/hf_retest/tokyo_u_lsmo --output_dir outputs_h
   匹配到卷绕造成的口径噪声，需人工看回放确认。
 - 审计脚本的卷绕判据已改为独立几何定义（两端在 [−π,π] 内且 |Δ|>π），不再照抄规则的 2π 容差。
 - 长度分布类 12 条（2%）机器判不了，`severity="warning"` 不进 drop 路径，留人工。
+- 第四轮从 HF 镜像新下三台机器人复测（人形 G1 186 集 / so100 机械臂 56 集 / gym-xarm 点云 53 集），
+  可判 24 条全部属实；其中 so100 有 4 集空转被真剔除，点云集 14 条全部是「首帧瞬变」，
+  已排除跨集边界误算（见 `reports/alarm_precision_round4_20261221.md`）。
 - 未覆盖：黑屏、结构错位类本次没有触发；语义类未逐条看视频回放。
   点云 8 条规则已在第三轮补测（`gym_xarm_pointcloud` 50 集 / 18,374 帧真实点云，0 报警，
   单帧误报率 95% 上界按 rule of three 为 0.016%，见 `reports/alarm_precision_round3_pointcloud_20261221.md`）。
