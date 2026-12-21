@@ -299,17 +299,30 @@ python main.py --dataset_path data/hf_retest/tokyo_u_lsmo --output_dir outputs_h
 - 精确率 = TP / (TP + FP)，按规则统计；记录级精确率每条记录只计一次；
 - 召回率需要全量标注（`--full-labels`，列为 `dataset, episode_index, rule_code, present`），否则显示 `-`。
 
-### 7.2 精确率结果（待回填）
+### 7.2 精确率结果（2026-12-21 全量裁决）
 
-| 规则 | 抽样数 | 已标注 | TP | FP | 精确率 |
-|---|---|---|---|---|---|
-| frame_mismatch | _待填_ | | | | |
-| action_jump | _待填_ | | | | |
-| missing_task | _待填_ | | | | |
-| episode_read_error | _待填_ | | | | |
-| frame_count_abnormal | _待填_ | | | | |
-| 其他（nan_state / duplicate / blank_video / timestamp 等） | | | | | |
-| **记录级总体** | 100 | | | | |
+数据来源：7 个真实数据集的 614 条报警（kuavo4 538、droid_100 57、pusht 14、libero 1、chingmu 2、xarm 点云 2、pm01 0）。
+标注方式：**机器独立复算**——脚本不 import 规则代码，只读 parquet / videos / meta 重建证据；
+报告里的 `frame` 语义不统一（wrap 记跳变后行、jump 记跳变前行），按「±2 行内匹配报告 Δ」定位。
+
+| 规则 | 总数 | 可判定 | TP | FP | 精确率 | 误报构成 |
+|---|---:|---:|---:|---:|---:|---|
+| video_missing | 484 | 484 | 484 | 0 | 100% | — |
+| missing_task | 54 | 54 | 54 | 0 | 100% | — |
+| state_wrap | 10 | 10 | 10 | 0 | 100% | — |
+| static_episode | 1 | 1 | 1 | 0 | 100% | — |
+| action_jump | 18 | 18 | 16 | 2 | 88.9% | 连续同向大位移，属真实高速动作 |
+| state_jump | 35 | 35 | 8 | 27 | 22.9% | 合法角度卷绕 26、真实高速动作 1 |
+| frame_count_abnormal | 12 | 0 | — | — | 待人工 | 行数与 meta 一致，属长度分布判断 |
+| **记录级总体** | 614 | 602 | 573 | 29 | **95.2%** | Wilson 95% CI 93%–97% |
+
+解读与边界：
+
+- **按通道分工**：`state_jump` 的误报几乎全是角度卷绕（真机 120Hz 下端点停在 −3.07/+3.03，一次跨 ±π），
+  `action_jump` 无此问题、精确率 89%。所以处置要按规则 × 通道区分，不能按规则名一刀切。
+- 卷绕那 26 条已用 `state_jump.wrap_slack` 修掉并复跑验证：kuavo4 `state_jump` 31→10 集、`state_wrap` 10→29 集。
+- 长度分布类 12 条（2%）机器判不了，`severity="warning"` 不进 drop 路径，留人工。
+- 未覆盖：点云规则、黑屏、结构错位类本次没有触发；语义类未逐条看视频回放。
 
 ### 7.3 召回率（需全量标注）
 
@@ -318,6 +331,10 @@ _待填：完成全量标注后，用 7.4 的命令生成 `recall` 列。未做�
 ### 7.4 复现命令
 
 ```bash
+# 0) 本表来源：报警全量裁决（不 import 规则代码，只读 parquet / videos / meta）
+python -m evaluation.alarm_precision --all   # 614 条 -> reports/alarm_precision_census_*.csv
+python -m evaluation.alarm_precision         # 分层抽 100 条 -> reports/alarm_precision_*.csv
+
 # 1) 抽样（默认扫描仓库根目录下所有 review_queue.csv）
 python evaluation/eval_precision.py sample --n 100 --out eval_annotation.csv
 
