@@ -15,6 +15,9 @@ demo_dataset/
 data/
 fault_inject_pc*/
 .pytest_cache/
+# pytest 临时输出目录（tmp_path 落盘 / 手工复跑记录）
+.pytest_tmp_verify/
+.pytest_verify_*/
 .lrdq/
 .coverage
 .coverage.*
@@ -60,7 +63,6 @@ Thumbs.db
 docs.zip
 reports/**/*.zip
 reports/**/*.docx
-README_updated.md
 
 # 论文 PDF 与其中间 HTML：本地归档，可随时用 reports/build_paper_pdf.py 重新生成
 reports/*.pdf
@@ -68,3 +70,6 @@ docs/_paper_print.html
 reports/build_paper_pdf.py
 # MuJoCo 运行日志（每次 headless 调用都会重写）
 MUJOCO_LOG.TXT
+# 本地大体量第三方 SDK / 演示教具：保留本地但不进版本库（2026-12 解耦整理）
+t800_sdk/
+mujoco_playground/
