@@ -1,0 +1,2 @@
+﻿dataset_tag,episode,code,report,disposition,verdict,reason
+g1_grape,3,action_jump,outputs/audit_g1_grape/quality_report.json,keep,TRUE_SPIKE,Δ=1.1781（第 664 行）单帧尖峰、下一帧回落，疑为追踪丢失/重置

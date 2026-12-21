@@ -52,9 +52,9 @@ def wilson(k: int, n: int) -> tuple[float, float]:
     return (max(0.0, center - half), min(1.0, center + half))
 
 
-def load_alarms() -> list[dict]:
+def load_alarms(candidates: list[tuple[str, str]] | None = None) -> list[dict]:
     alarms: list[dict] = []
-    for report_path, tag in CANDIDATES:
+    for report_path, tag in (candidates or CANDIDATES):
         data = json.load(open(report_path, encoding="utf-8"))
         dataset_path = str((data.get("dataset") or {}).get("path"))
         thresholds = data.get("resolved_thresholds") or {}
@@ -347,9 +347,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--all", action="store_true", help="不做抽样，全量裁决全部报警")
     parser.add_argument("--size", type=int, default=SAMPLE_SIZE, help="抽样条数（默认 100）")
     parser.add_argument("--out", default=None, help="CSV 输出路径")
+    parser.add_argument("--report", action="append", metavar="TAG=PATH",
+                        help="只审计指定报告，可重复；TAG=PATH 形式")
     args = parser.parse_args(argv)
 
-    alarms = load_alarms()
+    candidates = None
+    if args.report:
+        pairs = [item.split("=", 1) for item in args.report]
+        candidates = [(path, tag) for tag, path in pairs]
+    alarms = load_alarms(candidates)
     picked = stratified_sample(alarms, len(alarms) if args.all else args.size)
     rows = []
     for alarm in picked:
