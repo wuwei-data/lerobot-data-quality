@@ -73,3 +73,9 @@ MUJOCO_LOG.TXT
 # 本地大体量第三方 SDK / 演示教具：保留本地但不进版本库（2026-12 解耦整理）
 t800_sdk/
 mujoco_playground/
+# 本地回放/压测产生的素材与中间产物（关心结论看 reports/ 下的正式报告）
+backflip_physics*
+verticals/gait_unit/*.log
+verticals/gait_unit/play_along_*.png
+reports/pytest_final.txt
+reports/scale_benchmark.json
