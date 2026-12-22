@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![tests](https://img.shields.io/badge/tests-692%20passed-brightgreen)
+![tests](https://img.shields.io/badge/tests-715%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -118,6 +118,7 @@ docker run --rm -v /path/to/dataset:/data:ro -v /path/to/outputs:/outputs \
 | Kaggle A/B（SmolVLA） | 最小修复臂 A 优于完整清洗臂 B′：−0.021（t=−5.45），multi-seed −0.0199 ± 0.0023；等量对照排除数据量（B+−B′ = −0.0009）；集级聚类后 t=−2.24。差距里仍混着两臂视频处理方式不同（源字节透传 vs 重编码）带来的漂移，按「提示」引用，详见 [results.md](evaluation/kaggle_ab/results.md) |
 | 光捕（gait_unit） | LAFAN1 77 段校准 + 385 次注入基准：时间戳类查全 95–100%、漂移 90%、joint_limit 37–50%（约一半为自动命中）；LAFAN1 校准带不能直接迁移到厂商重定向数据 |
 | 成功标签审计（droid_100 / pusht） | droid_100：保留档 45/45 成功、复核档 36/54、剔除档 0/1；pusht 导出的 `next.success` 全为 False，判为标签退化，不计算成功率。见 [badcase_success_audit.md](reports/badcase_success_audit.md) |
+| 点云离群半径 k 标定（3 源 / 5 个标定单元） | 稠密 xarm 两个源在默认 k=2.5 下 P95 都是 0.39%、0/400 帧超阈，不必调；LIBERO 同一个 h5 目录里 kitchen 两 demo 与默认值相容，稀疏的 LIVING_ROOM demo 默认值下 218/388 帧超阈，反解得 k=4.5（零超阈）/ 6.5（P95 ≤ 1%），代入探测脚本后空间规则 0 命中。k 不能按目录或全源池化标定，应按适配器分别配置，见 [docs/EVAL.md §7.2](docs/EVAL.md) |
 
 点云、并发、容错续传、19 个数据集审计与已知边界见 [docs/EVAL.md](docs/EVAL.md)。清洗收益只报可复现的代理指标，不声称精度提升。
 
@@ -275,6 +276,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | 能力 | 说明 |
 |---|---|
 | 3D 点云 | `[N, D]` 特征按 batch 流式质检 + 清洗：8 条几何/颜色/时序规则；邻域计数用体素哈希（`O(n²)` → `O(n·k)`，与全配对逐点一致），单帧成本 8.9 → 3.1 ms；位置度量按去重后取中位数、优先只用工作空间内点，重复点不会被误判成位移，整帧刚体漂移判 `pc_temporal_jump` → review 且不改数据；清洗按 parquet 分片并发、主进程原子替换；四档计数互斥（review 不计入保留），复核队列带 `reviewer`/`reviewed_at` 审计列；episode 跨分片时显式告警；9 类缺陷注入固化为 [tests/test_injection.py](tests/test_injection.py) |
+| 点云阈值标定 | `python -m evaluation.pointcloud_outlier_calibration --dataset-path <数据集>`（非 LeRobot 的 h5 源用 `--h5-dir`，需要 `pip install h5py`）：扫 k → 半径 → 逐帧离群比例，按「干净数据 P95 离群比例 ≤ 1%」反解最小 k，并给出「首个零超阈 k」；标定单元是单个 demo 或整个数据集（池化会让稀疏源被稠密源摊平），多来源取最大值；`--out` 落 JSON、`--yaml` 落待评审补丁，不改规则默认值 |
 | 数据源适配 | `adapters/`：ROS Bag（`.bag` / rosbag2 / `.mcap`，`pip install lerobot-data-quality[rosbag]`）、FZMotion 动捕 CSV、MotionDecode G1 轨迹 CSV；C3D → marker 长表（`verticals.gait_unit.c3d_to_csv`，`pip install lerobot-data-quality[c3d]`） |
 | 光捕第二产线 | `verticals/gait_unit/`：两级 IR、三层 Tier 规则，LAFAN1 全库校准；`lerobot-data-quality-bvh` 可直接扫描 BVH 目录出质检报告 |
 | Web Dashboard | `python ui/dashboard_server.py --dataset_path ... --output_dir ... --open`，按档位过滤、多维曲线、视频拖动预览 |
@@ -282,7 +284,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 | 版本管理 | `python -m pipeline.versions commit / restore / log / diff`，内容寻址快照，回滚默认 dry-run |
 | 修复策略学习 | `python -m pipeline.tuning` 按人工复核率给出 YAML patch，人工评审后才合并 |
 | 回流接入 | `python -m pipeline.ingest --inbox ./inbox --work ./ingest_work`：一批一目录，内容指纹幂等，accepted / needs_review / rejected / failed 状态机，坏批不阻断；`--watch` 常驻扫描（只接「两次指纹一致」的稳定批次），`--replay-round` 按轮次补数（结论写进 `<ROUND>-replay`，不篡改原轮） |
-| 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象），每轮产出 `flywheel_report.json`，卡片与版本快照可绑定轮次 |
+| 数据飞轮 | 批次可带 `flywheel.json`（轮次 / 策略版本 / 采集模式 / 被纠正对象 / 实验臂 / 数据版本 / 下游 `eval` 与 `train` 配方，后两者按白名单与类型清洗），每轮产出 `flywheel_report.json`（按实验臂分桶、`data_versions`、`eval`/`train` 聚合），卡片与版本快照可绑定轮次 |
 | 元数据 SQL 检索 | `lerobot-data-quality-catalog`：DuckDB 视图（`pip install lerobot-data-quality[catalog]`）跨运行 join 复核队列 / 报告 / ledger / 帧表，零 ETL；`--record` 另把 runs / versions / 血缘固化成可写元数据表 |
 | 数据血缘 | `python -m pipeline.lineage`：从产物还原「批次 → 数据集 → 运行 → 报告 / 清洗产物 → 版本快照」的节点表与边表，输出 text / mermaid / json；断链与孤立产物单独计数，装 catalog 后可用 SQL 查上下游 |
 | HTTP API | `lerobot-data-quality-api`：FastAPI 只读接口（`pip install lerobot-data-quality[api]`），运行列表、复核队列、数据集聚合、血缘、训练前预检，自带 OpenAPI 文档；Bearer / X-API-Key 认证 + Prometheus `/metrics` |
@@ -383,7 +385,7 @@ python -m verticals.gait_unit.report \
 
 ```bash
 pip install -e . && pip install -r requirements-dev.txt
-python -m pytest tests      # 692 passed
+python -m pytest tests      # 715 passed
 ```
 
 CI 在 Python 3.10 / 3.11 / 3.12 上跑全量测试，分支覆盖率门槛 64%。

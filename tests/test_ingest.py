@@ -488,12 +488,139 @@ def test_main_cli_flywheel_defaults_apply_to_batches(tmp_path, monkeypatch):
     work = tmp_path / "work"
 
     assert main(["--inbox", str(inbox), "--work", str(work), "--round", "r5",
-                 "--policy-version", "v8", "--collection-mode", "autonomous"]) == 0
+                 "--policy-version", "v8", "--collection-mode", "autonomous",
+                 "--arm", "clean", "--data-version", "dv-3"]) == 0
     record = next(iter(IngestLedger(work / "ingest_ledger.jsonl").latest().values()))
     assert record["flywheel"] == {
         "round": "r5", "policy_version": "v8", "collection_mode": "autonomous",
+        "arm": "clean", "data_version": "dv-3",
     }
     assert (work / "flywheel" / "r5.json").is_file()
+
+
+def test_flywheel_cleans_downstream_metrics(tmp_path):
+    """arm/data_version 是文本字段；eval/train 按白名单收键、按类型收值。"""
+    batch = _make_batch(tmp_path / "inbox" / "b1")
+    _write_flywheel(batch, round="r1", arm="clean", data_version="sha1:abc123",
+                    eval={"set_fingerprint": "eval-42", "success_rate": 0.61,
+                          "n_episodes": 120, "ci95": [0.55, 0.67], "note": "白名单外"},
+                    train={"seed": 3, "steps": 20000, "config_digest": "cfg-9"})
+
+    meta = ingest_mod.resolve_flywheel_meta(batch, {"round": "r0"})
+
+    assert meta["arm"] == "clean"
+    assert meta["data_version"] == "sha1:abc123"
+    assert meta["eval"] == {"set_fingerprint": "eval-42", "success_rate": 0.61,
+                            "n_episodes": 120, "ci95": [0.55, 0.67]}
+    assert meta["train"] == {"seed": 3, "steps": 20000, "config_digest": "cfg-9"}
+
+    # 类型不对就整键丢：字符串数字进曲线会让下一轮做减法时崩在没人看的地方
+    _write_flywheel(batch, round="r1",
+                    eval={"success_rate": "0.61", "n_episodes": True, "ci95": [0.5]},
+                    train={"seed": "3"})
+    meta = ingest_mod.resolve_flywheel_meta(batch)
+    assert "eval" not in meta and "train" not in meta
+
+
+def test_flywheel_report_groups_arms_and_data_versions(tmp_path, monkeypatch):
+    """实验臂与数据版本进轮次报告：对照组不能只靠目录名记。"""
+    inbox = tmp_path / "inbox"
+    b1 = _make_batch(inbox / "b1", seed=1)
+    b2 = _make_batch(inbox / "b2", seed=2, frames=45)
+    _write_flywheel(b1, round="r1", arm="clean", data_version="dv-2")
+    _write_flywheel(b2, round="r1", arm="raw", data_version="dv-1")
+    runner, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+    work = tmp_path / "work"
+
+    assert main(["--inbox", str(inbox), "--work", str(work)]) == 0
+    report = json.loads((work / "flywheel_report.json").read_text(encoding="utf-8"))
+
+    assert set(report["arms"]) == {"clean", "raw"}
+    assert report["arms"]["clean"]["batches"] == 1
+    assert report["arms"]["raw"]["batches"] == 1
+    # 分桶不重复计数：各臂批次之和等于总批次
+    assert sum(item["batches"] for item in report["arms"].values()) == report["batches"]
+    assert report["data_versions"] == ["dv-1", "dv-2"]
+    assert {item["arm"] for item in report["sources"]} == {"clean", "raw"}
+    assert report["eval"] is None and report["train"] is None
+    # delta 只比数据侧计数：下游指标是绝对值，跨轮相减没有意义
+    assert "eval" not in (report["delta"] or {})
+
+
+def test_flywheel_report_takes_first_nonempty_eval(tmp_path, monkeypatch):
+    """同轮多批只回填一份下游指标，并记下是哪批带来的。"""
+    inbox = tmp_path / "inbox"
+    b1 = _make_batch(inbox / "b1", seed=1)
+    b2 = _make_batch(inbox / "b2", seed=2, frames=45)
+    _write_flywheel(b1, round="r1", arm="clean",
+                    eval={"set_fingerprint": "eval-42", "success_rate": 0.61,
+                          "n_episodes": 120, "ci95": [0.55, 0.67]},
+                    train={"seed": 7, "steps": 20000, "config_digest": "cfg-9"})
+    _write_flywheel(b2, round="r1", arm="clean")
+    runner, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+    work = tmp_path / "work"
+
+    assert main(["--inbox", str(inbox), "--work", str(work)]) == 0
+    report = json.loads((work / "flywheel_report.json").read_text(encoding="utf-8"))
+
+    assert report["eval"]["batch"] == "b1"
+    assert report["eval"]["set_fingerprint"] == "eval-42"
+    assert report["eval"]["success_rate"] == pytest.approx(0.61)
+    assert report["eval"]["ci95"] == [0.55, 0.67]
+    assert report["train"]["seed"] == 7
+    # 单臂时顶层与臂桶是同一份数据
+    assert report["arms"]["clean"]["eval"] == report["eval"]
+    # 逐轮快照同样带这些字段，跨轮对比读 flywheel/<round>.json
+    snapshot = json.loads((work / "flywheel" / "r1.json").read_text(encoding="utf-8"))
+    assert snapshot["eval"]["set_fingerprint"] == "eval-42"
+
+
+def test_flywheel_report_keeps_eval_per_arm(tmp_path, monkeypatch):
+    """双臂同轮时顶层不给下游指标：把两臂的数压成一条等于静默撒谎。"""
+    inbox = tmp_path / "inbox"
+    b1 = _make_batch(inbox / "b1", seed=1)
+    b2 = _make_batch(inbox / "b2", seed=2, frames=45)
+    _write_flywheel(b1, round="r1", arm="clean",
+                    eval={"set_fingerprint": "eval-42", "success_rate": 0.61,
+                          "n_episodes": 120, "ci95": [0.55, 0.67]},
+                    train={"seed": 3, "steps": 20000, "config_digest": "cfg-9"})
+    _write_flywheel(b2, round="r1", arm="raw",
+                    eval={"set_fingerprint": "eval-42", "success_rate": 0.58,
+                          "n_episodes": 120, "ci95": [0.51, 0.65]},
+                    train={"seed": 3, "steps": 20000, "config_digest": "cfg-9"})
+    runner, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+    work = tmp_path / "work"
+
+    assert main(["--inbox", str(inbox), "--work", str(work)]) == 0
+    report = json.loads((work / "flywheel_report.json").read_text(encoding="utf-8"))
+
+    assert report["eval"] is None and report["train"] is None
+    assert report["arms"]["clean"]["eval"]["success_rate"] == pytest.approx(0.61)
+    assert report["arms"]["raw"]["eval"]["success_rate"] == pytest.approx(0.58)
+    # 同一个 eval set 与训练配方：两臂才可比
+    assert (report["arms"]["clean"]["eval"]["set_fingerprint"]
+            == report["arms"]["raw"]["eval"]["set_fingerprint"])
+    assert (report["arms"]["clean"]["train"]["config_digest"]
+            == report["arms"]["raw"]["train"]["config_digest"])
+
+
+def test_flywheel_report_marks_unknown_arm(tmp_path, monkeypatch):
+    """老批次没有 arm：计入 unknown，不推断成对照组。"""
+    inbox = tmp_path / "inbox"
+    _make_batch(inbox / "b1")
+    runner, _ = _fake_runner(0, _summary())
+    monkeypatch.setattr(ingest_mod, "run_pipeline", runner)
+    work = tmp_path / "work"
+
+    assert main(["--inbox", str(inbox), "--work", str(work)]) == 0
+    report = json.loads((work / "flywheel_report.json").read_text(encoding="utf-8"))
+
+    assert set(report["arms"]) == {"unknown"}
+    assert report["data_versions"] == []
+    assert report["eval"] is None and report["train"] is None
 
 
 def test_main_dry_run_writes_no_flywheel_report(tmp_path):

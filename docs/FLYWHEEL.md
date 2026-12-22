@@ -15,7 +15,16 @@
   "round": "r1",
   "policy_version": "v3",
   "collection_mode": "intervention",
-  "intervention_of": "r0/ep42"
+  "intervention_of": "r0/ep42",
+  "arm": "clean",
+  "data_version": "sha1:8f21c3ab",
+  "eval": {
+    "set_fingerprint": "eval-42",
+    "success_rate": 0.61,
+    "n_episodes": 120,
+    "ci95": [0.55, 0.67]
+  },
+  "train": {"seed": 3, "steps": 20000, "config_digest": "cfg-9"}
 }
 ```
 
@@ -25,6 +34,14 @@
 | `policy_version` | 本轮数据将喂给的策略版本 | 省略 |
 | `collection_mode` | `teleop` / `autonomous` / `intervention` | 省略 |
 | `intervention_of` | 干预数据针对的对象（如某轮某条 episode） | 省略 |
+| `arm` | 实验臂：`clean` / `raw` / `repair_only` | 记为 `unknown`，报告里单列一桶 |
+| `data_version` | 本轮数据的版本标识（建议用质检报告的 `dataset.fingerprint` 前缀） | 省略；`data_versions` 为空 |
+| `eval` | 下游评测：`set_fingerprint` / `success_rate` / `n_episodes` / `ci95` | 省略；报告里 `eval` 为 null |
+| `train` | 训练配方：`seed` / `steps` / `config_digest` | 省略；报告里 `train` 为 null |
+
+`arm` 与 `data_version` 是文本字段；`eval` / `train` 是嵌套对象，按白名单收键、按类型收值——类型不对整键丢弃，不把 `"0.61"` 和 `0.61` 混进同一列（下一轮做减法时会崩在没人看的地方）。同轮接入多批时，`eval` / `train` **按实验臂各取第一条非空**并记下来源批，不做平均；顶层 `flywheel_report.json.eval` 只在整轮只有一个臂时给出，双臂（`clean` / `raw`）并存时为 `null`——把两臂的数压成一条，正是对照组最容易被毁掉的地方，所以宁可留空。
+
+`delta` 只比较数据侧计数（批次 / 集数 / 帧数 / status / disposition）。下游指标是轮次级绝对值，跨轮相减没有意义，所以不进 `delta`；要画收敛曲线请读 `flywheel/<round>.json`，并按臂取 `arms.<arm>.eval`，同时确认那个字段里钉住了 `eval.set_fingerprint` 与 `train.config_digest`——否则两轮的数不可比。
 
 这些字段只写入 ledger、飞轮报告与数据卡片，**不参与**分类规则、内容指纹和退出码。旧批次不带任何字段也能照常处理。
 
@@ -32,13 +49,19 @@
 
 - `ingest_work/ingest_ledger.jsonl`：每批一行，含 `flywheel` 字段；
 - `ingest_work/<批次>__<指纹>/flywheel.json`：批次级元数据副本，供卡片就近读取；
-- `ingest_work/flywheel_report.json`：本轮构成（来源 / 模式 / 被纠正清单）与相对上一轮的增量；
-- `ingest_work/flywheel/<round>.json`：每轮一份快照，便于横向对比。
+- `ingest_work/flywheel_report.json`：本轮构成（`arms` / `data_versions` / `by_mode` / 被纠正清单 / `eval` / `train`）与相对上一轮的增量；
+- `ingest_work/flywheel/<round>.json`：每轮一份快照，画收敛曲线读这里。
 
 ```bash
 python -m pipeline.ingest --inbox ./inbox --work ./ingest_work \
-  --round r1 --policy-version v3 --collection-mode teleop
+  --round r1 --policy-version v3 --collection-mode teleop \
+  --arm clean --data-version sha1:8f21c3ab
 ```
+
+`--arm` 建议只在两个臂上跑（`clean` 治理后 / `raw` 不治理），`--data-version` 直接抄质检报告里的
+`dataset.fingerprint` 前缀——这两件事写进产物之后，两轮之间才有「同数据、不同策略」的可比性，
+而不是靠目录名回忆。下游指标在训练与评测跑完后回填到该轮的 `flywheel.json`（或下一次接入时的同名文件），
+`flywheel_report.json` 的 `eval` / `train` 就是它的聚合结果。
 
 版本快照也可以绑定轮次，事后能查「这批清洗后的数据对应哪一版策略」：
 

@@ -27,11 +27,14 @@
 
 飞轮元数据（可选，缺失即「未知」，不影响任何现有判定）
     批次根目录可放 flywheel.json：{"round": "r1", "policy_version": "v3",
-    "collection_mode": "intervention", "intervention_of": "r0/ep42"}；
-    命令行 --round / --policy-version / --collection-mode / --intervention-of
-    是本轮所有批的默认值，批次内文件优先。这些字段只进 ledger、报告与卡片，
-    不参与分类、幂等和退出码。每轮结束写 <work>/flywheel_report.json，
-    记录本轮构成（来源/模式/被纠正清单）与相对上一轮的增量。
+    "collection_mode": "intervention", "intervention_of": "r0/ep42",
+    "arm": "clean", "data_version": "sha1:8f21c3ab",
+    "eval": {...}, "train": {...}}；
+    命令行 --round / --policy-version / --collection-mode / --intervention-of /
+    --arm / --data-version 是本轮所有批的默认值，批次内文件优先。这些字段只进
+    ledger、报告与卡片，不参与分类、幂等和退出码。每轮结束写
+    <work>/flywheel_report.json，记录本轮构成（按实验臂分桶 / 数据版本 /
+    下游 eval 与 train）与相对上一轮的增量。
 
 用法
     python -m pipeline.ingest --inbox ./inbox --work ./ingest_work
@@ -96,8 +99,15 @@ FINAL_STATUSES = ("accepted", "needs_review", "rejected")
 FLYWHEEL_FILENAME = "flywheel.json"
 #: 允许的采集模式；其它值原样透传，不阻断处理
 COLLECTION_MODES = ("teleop", "autonomous", "intervention")
+#: 允许的实验臂；其它值原样透传并告警（对照组不能靠目录名记，必须写进产物）
+EXPERIMENT_ARMS = ("clean", "raw", "repair_only")
 #: 飞轮元数据字段（顺序即报告/卡片中的展示顺序）
-FLYWHEEL_FIELDS = ("round", "policy_version", "collection_mode", "intervention_of")
+FLYWHEEL_FIELDS = ("round", "policy_version", "collection_mode", "intervention_of",
+                   "arm", "data_version")
+#: 下游指标字段：嵌套对象，按白名单与类型清洗，和自由文本字段分开处理
+FLYWHEEL_METRIC_FIELDS = ("eval", "train")
+EVAL_FIELDS = ("set_fingerprint", "success_rate", "n_episodes", "ci95")
+TRAIN_FIELDS = ("seed", "steps", "config_digest")
 
 
 def _now() -> str:
@@ -128,19 +138,54 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
 # --------------------------------------------------------------------------- 飞轮元数据
 
 
-def _clean_flywheel(raw: dict[str, Any]) -> dict[str, str]:
-    """只保留已知字段的非空字符串值；未知字段忽略，缺失即未知。"""
-    meta: dict[str, str] = {}
+def _clean_metric(name: str, raw: Any) -> dict[str, Any]:
+    """下游指标按白名单收键、按类型收值。
+
+    ``eval``/``train`` 是「曲线能不能比」的依据，不是备注：缺键就是不比，
+    所以非法类型直接丢，不做字符串转换——把 "0.61" 和 0.61 混在一列里，
+    下一轮做减法就会崩在没人看的地方。
+    """
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for key in (EVAL_FIELDS if name == "eval" else TRAIN_FIELDS):
+        value = raw.get(key)
+        if key == "ci95":
+            if (isinstance(value, (list, tuple)) and len(value) == 2
+                    and all(isinstance(item, (int, float)) and not isinstance(item, bool)
+                            for item in value)):
+                out[key] = [float(value[0]), float(value[1])]
+            continue
+        if key in ("seed", "steps", "n_episodes"):
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                out[key] = int(value)
+            continue
+        if key == "success_rate":
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                out[key] = float(value)
+            continue
+        if isinstance(value, str) and value.strip():
+            out[key] = value.strip()
+    return out
+
+
+def _clean_flywheel(raw: dict[str, Any]) -> dict[str, Any]:
+    """只保留已知字段的非空值；未知字段忽略，缺失即未知。"""
+    meta: dict[str, Any] = {}
     for key in FLYWHEEL_FIELDS:
         value = raw.get(key)
         if isinstance(value, str) and value.strip():
             meta[key] = value.strip()
+    for key in FLYWHEEL_METRIC_FIELDS:
+        metric = _clean_metric(key, raw.get(key))
+        if metric:
+            meta[key] = metric
     return meta
 
 
 def resolve_flywheel_meta(
     batch_dir: str | Path, defaults: dict[str, Any] | None = None
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """合并「命令行默认值」与「批次根目录 flywheel.json」，批次内文件优先。
 
     文件不存在返回命令行默认值（可能为空）；文件损坏只告警、退回默认值，
@@ -165,6 +210,10 @@ def resolve_flywheel_meta(
     if mode and mode not in COLLECTION_MODES:
         LOG.warning("批次 %s 的 collection_mode=%r 不在 %s 内，按原值记录",
                     Path(batch_dir).name, mode, "/".join(COLLECTION_MODES))
+    arm = meta.get("arm")
+    if arm and arm not in EXPERIMENT_ARMS:
+        LOG.warning("批次 %s 的 arm=%r 不在 %s 内，按原值记录",
+                    Path(batch_dir).name, arm, "/".join(EXPERIMENT_ARMS))
     return meta
 
 
@@ -264,9 +313,9 @@ class LedgerRecord:
     episodes: int | None = None
     frames: int | None = None
     disposition: dict[str, int] = field(default_factory=dict)
-    #: 飞轮元数据（round / policy_version / collection_mode / intervention_of），
-    #: 可为空 dict；旧记录没有该字段时按空处理
-    flywheel: dict[str, str] = field(default_factory=dict)
+    #: 飞轮元数据（round / policy_version / collection_mode / intervention_of /
+    #: arm / data_version / eval / train），可为空 dict；旧记录没有该字段时按空处理
+    flywheel: dict[str, Any] = field(default_factory=dict)
     exit_code: int | None = None
     elapsed_sec: float | None = None
     updated_at: str = field(default_factory=_now)
@@ -615,6 +664,8 @@ def build_flywheel_report(
     disposition = {"keep": 0, "repair": 0, "review": 0, "drop": 0}
     episodes = frames = 0
     by_mode: dict[str, dict[str, Any]] = {}
+    by_arm: dict[str, dict[str, Any]] = {}
+    data_versions: set[str] = set()
     sources: list[dict[str, Any]] = []
     interventions: list[dict[str, Any]] = []
 
@@ -642,12 +693,36 @@ def build_flywheel_report(
             bucket["disposition"][key] += _as_int(record_disposition.get(key))
 
         meta = record.get("flywheel") or {}
+        # 实验臂与采集模式分开统计：同一个臂可以混不同采集模式，对照组要能单独聚合
+        arm = str(meta.get("arm") or "unknown")
+        arm_bucket = by_arm.setdefault(
+            arm, {"batches": 0, "episodes": 0, "frames": 0,
+                  "disposition": {key: 0 for key in disposition},
+                  "eval": None, "train": None}
+        )
+        arm_bucket["batches"] += 1
+        arm_bucket["episodes"] += record_episodes
+        arm_bucket["frames"] += record_frames
+        for key in disposition:
+            arm_bucket["disposition"][key] += _as_int(record_disposition.get(key))
+
+        data_version = str(meta.get("data_version") or "").strip()
+        if data_version:
+            data_versions.add(data_version)
+        # 下游指标按臂各取第一条非空并记来源批：双臂的结果不能压成一条
+        for metric in FLYWHEEL_METRIC_FIELDS:
+            value = meta.get(metric)
+            if arm_bucket[metric] is None and isinstance(value, dict) and value:
+                arm_bucket[metric] = {"batch": record.get("batch"), **value}
+
         sources.append({
             "batch": record.get("batch"),
             "status": status,
             "mode": mode,
+            "arm": arm,
             "round": meta.get("round"),
             "policy_version": meta.get("policy_version"),
+            "data_version": data_version or None,
             "episodes": record_episodes,
         })
         if meta.get("collection_mode") == "intervention" or meta.get("intervention_of"):
@@ -662,15 +737,22 @@ def build_flywheel_report(
                     - {"None"})
     policy_versions = sorted({str((r.get("flywheel") or {}).get("policy_version"))
                               for r in records} - {"None"})
+    # 顶层 eval/train 只在整轮只有一个臂时给出：两个臂并存时任何「取一条」都是撒谎，
+    # 让读者被迫去 arms 里按臂取，比给一个看起来合理的错数安全。
+    single_arm = next(iter(by_arm.values())) if len(by_arm) == 1 else {}
     current = {
         "round": round_id or (rounds[0] if len(rounds) == 1 else None),
         "policy_versions": policy_versions,
+        "arms": by_arm,
+        "data_versions": sorted(data_versions),
         "batches": len(records),
         "episodes": episodes,
         "frames": frames,
         "status": status_counts,
         "disposition": disposition,
         "by_mode": by_mode,
+        "eval": single_arm.get("eval"),
+        "train": single_arm.get("train"),
         "sources": sources,
         "interventions": interventions,
         "previous": _compact_round(previous) if previous else None,
@@ -1075,6 +1157,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="采集模式：teleop / autonomous / intervention")
     ap.add_argument("--intervention-of", default=None,
                     help="干预数据所纠正的对象（如 r0/ep42）")
+    ap.add_argument("--arm", default=None,
+                    help="实验臂（clean / raw / repair_only）：对照组必须写进产物，不能只靠目录名记")
+    ap.add_argument("--data-version", default=None,
+                    help="本轮数据的版本标识（建议用质检报告的 dataset.fingerprint 前缀）")
     ap.add_argument("--dry-run", action="store_true", help="只发现和展示计划，不跑流水线、不写 ledger")
     ap.add_argument("--status", action="store_true", help="只打印 ledger 汇总，不处理任何批")
     ap.add_argument("--verbose", "-v", action="store_true", help="输出 DEBUG 日志")
@@ -1122,6 +1208,8 @@ def main(argv: list[str] | None = None) -> int:
         "policy_version": args.policy_version,
         "collection_mode": args.collection_mode,
         "intervention_of": args.intervention_of,
+        "arm": args.arm,
+        "data_version": args.data_version,
     }
     if args.replay_round:
         # 补数必须有确定语义：跑哪一轮（--replay-round）、写进哪一轮（目标轮次）、
