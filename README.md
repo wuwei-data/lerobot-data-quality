@@ -115,9 +115,10 @@ docker run --rm -v /path/to/dataset:/data:ro -v /path/to/outputs:/outputs \
 |---|---|
 | demo_dataset（36 ep / 3008 帧） | 注入 13 处异常命中 12 处，0 误报；清洗后 29 ep / 2393 帧 |
 | 真实数据集编号错位（behavior1k，14 GB / 200 ep） | 修复前 200/200 error、建议删光；自动对齐后保留 195 / 复核 5 / 剔除 0 |
-| Kaggle A/B（SmolVLA） | 最小修复臂 A 优于完整清洗臂 B′：−0.021（t=−5.45），multi-seed −0.0199 ± 0.0023；等量对照排除数据量（B+−B′ = −0.0009）；集级聚类后 t=−2.24。差距里仍混着两臂视频处理方式不同（源字节透传 vs 重编码）带来的漂移，按「提示」引用，详见 [results.md](evaluation/kaggle_ab/results.md) |
+| Kaggle A/B（SmolVLA） | 最小修复臂 A 优于完整清洗臂 B′：−0.021（t=−5.45），multi-seed −0.0199 ± 0.0023；等量对照排除数据量（B+−B′ = −0.0009）；集级聚类后 t=−2.24。帧漂移与 pts 偏移已在 v2 产物消除（帧数差 0/34、pts 全归零），剩余未量化的是编码路径差异（A 整文件透传后统一转码 vs B 分段重编码的像素级损失），故仍按「提示」引用，详见 [results.md](evaluation/kaggle_ab/results.md) |
 | 光捕（gait_unit） | LAFAN1 77 段校准 + 385 次注入基准：时间戳类查全 95–100%、漂移 90%、joint_limit 37–50%（约一半为自动命中）；LAFAN1 校准带不能直接迁移到厂商重定向数据 |
 | 成功标签审计（droid_100 / pusht） | droid_100：保留档 45/45 成功、复核档 36/54、剔除档 0/1；pusht 导出的 `next.success` 全为 False，判为标签退化，不计算成功率。见 [badcase_success_audit.md](reports/badcase_success_audit.md) |
+| 第六轮：非 LeRobot 源（LIBERO-3D h5） | 直喂 1,972 帧产生 1,068 条报警（`pc_out_of_bounds` 714 / `pc_duplicate` 320 / `pc_temporal_jump` 34），全部归因输入契约被违反；按「同帧拼接去重 + 全帧估边界」重跑 792 帧后，空间规则只剩 `pc_outliers` 218 条（默认 k=2.5），离群半径按 demo 反解到 k=4.5 后 0 命中；时间规则的「逐帧点集对应」前提无法满足，不计入。见 [round6 报告](reports/alarm_precision_round6_pointcloud_contract_20261221.md) |
 | 点云离群半径 k 标定（3 源 / 5 个标定单元） | 稠密 xarm 两个源在默认 k=2.5 下 P95 都是 0.39%、0/400 帧超阈，不必调；LIBERO 同一个 h5 目录里 kitchen 两 demo 与默认值相容，稀疏的 LIVING_ROOM demo 默认值下 218/388 帧超阈，反解得 k=4.5（零超阈）/ 6.5（P95 ≤ 1%），代入探测脚本后空间规则 0 命中。k 不能按目录或全源池化标定，应按适配器分别配置，见 [docs/EVAL.md §7.2](docs/EVAL.md) |
 
 点云、并发、容错续传、19 个数据集审计与已知边界见 [docs/EVAL.md](docs/EVAL.md)。清洗收益只报可复现的代理指标，不声称精度提升。
