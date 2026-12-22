@@ -54,16 +54,23 @@ def median_nn(points: np.ndarray) -> float:
     return float(np.median(dist.min(axis=1)))
 
 
-def build_ctx(frames: list[np.ndarray], margin_ratio: float = 0.10) -> PointCloudContext:
-    """按契约：全量估边界、按采样密度推离群半径。"""
+def build_ctx(frames: list[np.ndarray], margin_ratio: float = 0.10,
+              radius_k: float = 2.5) -> PointCloudContext:
+    """按契约：全量估边界、按采样密度推离群半径。
+
+    radius_k 可传入标定工具（``evaluation.pointcloud_outlier_calibration``）反解出的值，
+    默认 2.5 与规则默认值保持一致。
+    """
     stacked = np.concatenate(frames, axis=0)
     lo = stacked.min(axis=0)
     hi = stacked.max(axis=0)
     margin = margin_ratio * (hi - lo)
-    # 半径必须跨帧估计：单帧密度不代表全序列，否则稀疏帧会被判成整帧离群
-    sample_nn = [median_nn(frame) for frame in frames[:60]]
+    # 半径必须跨帧估计：单帧密度不代表全序列，否则稀疏帧会被判成整帧离群。
+    # 用全部帧而不是前 60 帧：demo 内的密度沿时间有系统变化（LIBERO 前段更稠密），
+    # 只看开头会把半径估小，标定出的 k 代进来仍然报警。
+    sample_nn = [median_nn(frame) for frame in frames]
     sample_nn = [value for value in sample_nn if value > 0]
-    radius = (float(np.median(sample_nn)) if sample_nn else 0.0) * 2.5
+    radius = (float(np.median(sample_nn)) if sample_nn else 0.0) * radius_k
     return PointCloudContext(
         feature_key="object_pc", dim=3, expected_points=None, config={},
         min_points=16, sparse_ratio=0.02, duplicate_decimals=4,
@@ -80,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="LIBERO-3D 点云契约验证")
     parser.add_argument("--demo-dir", default="data/hf_round6")
     parser.add_argument("--margin-ratio", type=float, default=0.10)
+    parser.add_argument("--k", type=float, default=2.5,
+                        help="离群半径系数；可用 pointcloud_outlier_calibration 反解后代入")
     args = parser.parse_args(argv)
 
     demos = sorted(Path(args.demo_dir).glob("*.h5"))
@@ -92,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
     per_code_temporal: collections.Counter = collections.Counter()
     for demo in demos:
         frames = load_scene_frames(demo)
-        ctx = build_ctx(frames, args.margin_ratio)
+        ctx = build_ctx(frames, args.margin_ratio, args.k)
         results = {("demo", i): evaluate_frame(cloud, ("demo", i), ctx)
                    for i, cloud in enumerate(frames)}
         spatial = collections.Counter(r for res in results.values() for r in res.reasons)

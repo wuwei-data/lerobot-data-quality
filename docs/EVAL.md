@@ -350,8 +350,16 @@ python main.py --dataset_path data/hf_retest/tokyo_u_lsmo --output_dir outputs_h
 - 第六轮尝试把非 LeRobot 的 LIBERO-3D（h5，逐帧物体点云）直喂点云规则，1,972 帧产生 1,068 条报警，
   归因全部是输入契约被违反（多物体拼接、可见部分逐帧变化、边界只用前 200 帧），**不计为误报**；
   按契约重写适配层后（`evaluation/libero3d_pointcloud_probe.py`）792 帧里越界与重复归零，
-  只剩「时间规则前提不满足」和「稀疏场景下 outlier_radius_k=2.5 过紧」两类，
-  后者按 k=4 重算 0 帧超阈（见 `reports/alarm_precision_round6_pointcloud_contract_20261221.md`）。
+  只剩「时间规则前提不满足」和「稀疏场景下 outlier_radius_k=2.5 过紧」两类：
+  LIVING_ROOM demo 在默认 k 下 218/388 帧超阈，代入标定值 k=4.5 后空间规则 0 命中
+  （见 `reports/alarm_precision_round6_pointcloud_contract_20261221.md`）。
+- 稀疏场景的 `outlier_radius_k` 已补标定工具 `evaluation/pointcloud_outlier_calibration.py`：
+  按「干净数据 P95 离群比例 ≤ 1%」反解 k，并给出「首个零超阈 k」，不改默认值。
+  标定单元是「一个 demo 或整个数据集」、整体取各单元最大值——池化会掩盖稀疏 demo（Simpson）。
+  实测：稠密 xarm 两源（512 点/帧）默认 k=2.5 的 P95 均 0.39%、0/400 超阈，不需要调；
+  LIBERO 同一目录里并存两种结论——kitchen 两 demo（1-NN 中位 0.036 m）推荐 2.5，
+  LIVING_ROOM（0.017 m）默认 k 下 55% 帧超阈，推荐 k=4.5（零超阈）/ 6.5（P95 ≤ 1%）。
+  全局单值只能取 6.5、对稠密源过松，所以建议按适配器分别配置而不是改默认值。
 - 未覆盖：黑屏、结构错位类本次没有触发；语义类未逐条看视频回放。
   点云 8 条规则已在第三轮补测（`gym_xarm_pointcloud` 50 集 / 18,374 帧真实点云，0 报警，
   单帧误报率 95% 上界按 rule of three 为 0.016%，见 `reports/alarm_precision_round3_pointcloud_20261221.md`）。
@@ -376,6 +384,13 @@ python evaluation/eval_precision.py report --annotations eval_annotation.csv
 # 3) 可选：有全量标注时同时算召回率，并导出 Markdown 表格回填本章
 python evaluation/eval_precision.py report --annotations eval_annotation.csv \
     --full-labels full_labels.csv --markdown-out docs/metrics_table.md
+
+# 4) 点云离群半径 k 标定（只出曲线与推荐值，不改规则默认值）
+python -m evaluation.pointcloud_outlier_calibration --dataset-path data/gym_xarm_pointcloud
+python -m evaluation.pointcloud_outlier_calibration --h5-dir data/hf_round6
+# 产出可评审合并的配置补丁（与 pipeline.tuning 一致：只建议，不自动生效）
+python -m evaluation.pointcloud_outlier_calibration --h5-dir data/hf_round6 \
+    --yaml config/pointcloud_k.yaml
 ```
 
 ## 8. 单机读取性能与流式架构

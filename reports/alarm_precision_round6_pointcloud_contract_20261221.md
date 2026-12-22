@@ -37,17 +37,19 @@
 |---|---:|---|---|
 | KITCHEN_SCENE10 demo0 | 197 | **无** | `pc_temporal_jump` 9 |
 | KITCHEN_SCENE10 demo1 | 207 | **无** | `pc_temporal_jump` 7 |
-| LIVING_ROOM_SCENE2 demo0 | 388 | `pc_outliers` 388 | 无 |
+| LIVING_ROOM_SCENE2 demo0 | 388 | `pc_outliers` 218 | `pc_temporal_jump` 1 |
 
 `pc_out_of_bounds` 与 `pc_duplicate` 全部归零——证明之前的 714 + 320 条确实是契约问题，不是规则缺陷。
+（本表数字后来变过一次：`build_ctx` 的密度估计从「前 60 帧」改成「全部帧」后，LIVING_ROOM 的超阈帧
+从 388/388 降到 218/388，见下文「第二次算错了」。）
 
 ### 剩下两类报警的性质
 
-**1. `pc_temporal_jump` 16 条：不是误报，是不可测。**
+**1. `pc_temporal_jump` 17 条：不是误报，是不可测。**
 规则要求逐帧点集对应（同一批点跟着物体走），LIBERO-3D 每帧只重建可见部分，质心本来就不可比。
 这是**数据能力边界**，适配层修不了。
 
-**2. `pc_outliers` 388 条：真实的参数标定边界。**
+**2. `pc_outliers` 218 条：真实的参数标定边界。**
 LIVING_ROOM 场景更稀疏（1,206–1,536 点铺满客厅），实测：
 
 | 半径系数 k | 半径 | 离群点比例中位 | 超阈帧 |
@@ -62,17 +64,87 @@ LIVING_ROOM 场景更稀疏（1,206–1,536 点铺满客厅），实测：
 **动作**：不改默认值（会动到已有数据上的行为），写成待标定项——稀疏源按"干净数据离群比例基线 ≈1%"
 反解 k，实测 k≈4 即可做到 0.86%。
 
+## 补做：把 k 从经验值变成可复算的推荐值
+
+上一节用手算的 k=4 只是「这一份数据上看起来够」，不能解释另一个源该取多少。
+补了标定工具 `evaluation/pointcloud_outlier_calibration.py`，只反解、不改规则默认值：
+
+- **判据**：取「干净数据 P95 离群比例 ≤ 1%」的最小 k（`--target` 默认 0.01）。不用中位数——
+  中位数只保证一半帧正常，报警照样从另一半帧冒出来；也不给固定百分比，因为各源密度差一个数量级。
+- **抽样**：LeRobot 源先查 parquet 元数据建 (文件, 行组, 行数) 清单，再跨行组均匀取帧；
+  h5 源复用第六轮的场景契约（同帧物体拼接后去重），帧预算在各 demo 之间均分。
+- **标定单元 = 一个 demo（h5）或整个数据集（LeRobot）**，不是「把目录里的帧池化」。
+- **输出**：k → 半径 → 离群中位 / P95 / 超阈帧数，外加「首个零超阈 k」与推荐 k；
+  `--out` 落 JSON，`--yaml` 落带依据注释的配置补丁，与 `pipeline.tuning` 同一约定——只给建议，
+  是否合并由人评审，不自动生效。
+
+### 第一次算错了：池化让稀疏 demo 消失了
+
+第一版把 3 个 demo 的 400 帧放在一起算 1-NN 中位（0.0255 m），推荐 k=3.5。
+把 k=3.5 代回探测脚本，`pc_outliers` 仍命中 216/792 帧。拆开按 demo 算：
+
+| demo | 帧数 | 1-NN 中位 | k=2.5 超阈帧 | 推荐 k（P95 ≤ 1%） |
+|---|---:|---:|---:|---:|
+| KITCHEN_SCENE10 demo0 | 197 | 0.0365 m | 0/197 | 2.5 |
+| KITCHEN_SCENE10 demo1 | 207 | 0.0362 m | 0/207 | 2.5 |
+| LIVING_ROOM_SCENE2 demo0 | 388 | 0.0169 m | 168/300（抽样） | 6.5 |
+
+池化的密度中位被两个更稠密的 kitchen demo 拉高，于是「整体够用」的结论盖掉了 LIVING_ROOM 的整帧报警
+——典型的 Simpson 现象。修法：密度尺度按标定单元算，整体推荐取各单元的最大值（k 是全局配置，
+任一单元不达标整体就不可用）。
+
+### 第二次算错了：探测脚本只看前 60 帧估密度
+
+按 demo 标定后 k=4.5，代回探测脚本仍命中 166/388 帧。原因不在标定：`build_ctx` 只用前 60 帧估
+1-NN 中位，而这个 demo 前段更稠密（0.012 m），半径被估小，后半段点云变稀就整帧超阈。
+改成用全部帧估密度后，探测量与标定量口径一致（792 帧全量跑）：
+
+| 半径系数 k | 半径（LIVING_ROOM） | `pc_outliers` 命中 | 空间规则合计 |
+|---:|---:|---:|---:|
+| 2.5（默认） | 0.042 m | 218 | 218 |
+| 4.5（首个零超阈） | 0.076 m | 0 | 0 |
+| 6.5（P95 ≤ 1%） | 0.109 m | 0 | 0 |
+
+### 三源实测（标定单元 = demo 或整个数据集）
+
+| 源 / 单元 | 点云形态 | 1-NN 中位 | k=2.5 超阈帧 | k=2.5 P95 | 零超阈 k | P95 ≤ 1% 的 k |
+|---|---|---:|---:|---:|---:|---:|
+| `gym_xarm_pointcloud` | 512×6，稠密 | 0.0248 m | 0/400 | 0.39% | 1.5 | 2.0 |
+| `hf_round4/xarm_pointcloud_v0` | 512×6，稠密 | 0.0249 m | 0/400 | 0.39% | 1.5 | 2.0 |
+| LIBERO KITCHEN_SCENE10 demo0 | 点数不定，稀疏 | 0.0365 m | 0/133 | 0.29% | 2.0 | 2.5 |
+| LIBERO KITCHEN_SCENE10 demo1 | 点数不定，稀疏 | 0.0363 m | 0/133 | 0.21% | 2.0 | 2.5 |
+| LIBERO LIVING_ROOM_SCENE2 demo0 | 点数不定，更稀疏 | 0.0168 m | 73/133 | 41.11% | 4.5 | 6.5 |
+
+读法与边界：
+
+- 两个稠密 xarm 源在默认 k=2.5 下 P95 只有 0.39%，本就不需要动；工具只提示「可以收紧到 2.0」，
+  说明默认值是为稠密源标定的，不是拍脑袋。
+- **同一个 h5 目录里就存在两种结论**：kitchen 两个 demo（0.036 m）与默认值相容，LIVING_ROOM（0.017 m）
+  在默认值下 55% 的帧超阈。所以 k 不能按目录标定，更不能按「所有源池化」标定。
+- 「零超阈 k」与「P95 ≤ 1% 的 k」是两种口径：前者保证一帧都不报警（LIVING_ROOM 4.5），
+  后者给尾部留 5% 余量（6.5）。适配层按前者取值即可，4.5 已在全部 792 帧上验证 0 命中。
+- 强行用一个全局 k 覆盖所有源只能取 6.5（半径 0.109 m），对 kitchen 与 xarm 都过松；
+  正确做法是按适配器分别配置，而不是把默认值改成一个谁都不合适的大数。
+
 ## 结论
 
-- 空间规则：契约满足后 2/3 demo 零误报；第 3 个可完全由 k=2.5 在稀疏场景过紧解释，按 k=4 重算 0 帧超阈。
-  因此**不计为规则误报，计为参数标定缺口**。
+- 空间规则：契约满足后 2/3 demo 零误报；第 3 个可完全由 k=2.5 在稀疏场景过紧解释——
+  按 demo 单元反解得 k=4.5（零超阈，全部 792 帧验证 0 命中）/ 6.5（P95 ≤ 1%），
+  默认 k 下 55% 的帧超阈。因此**不计为规则误报，计为参数标定缺口**。
 - 时间规则：16 条前提不满足，**不计入误报率**。
 - 累计口径维持第五轮的 632 可判 / 624 属实（98.7%）。
-- 下一步真正能提高点云侧外部有效性的，是给适配层补"世界系变换 + 固定采样"，并给稀疏源补一次 k 标定；
-  不是再下数据集。
+- 下一步真正能提高点云侧外部有效性的，是给适配层补"世界系变换 + 固定采样"；
+  k 标定已由 `evaluation/pointcloud_outlier_calibration.py` 补上，不需要再下数据集。
 
 ## 复跑
 
 ```bash
-python -m evaluation.libero3d_pointcloud_probe --demo-dir data/hf_round6
+python -m evaluation.libero3d_pointcloud_probe --demo-dir data/hf_round6            # 默认 k=2.5
+python -m evaluation.libero3d_pointcloud_probe --demo-dir data/hf_round6 --k 4.5    # 标定值
+python -m evaluation.pointcloud_outlier_calibration --h5-dir data/hf_round6 \
+    --out outputs/k_calib_libero.json
+python -m evaluation.pointcloud_outlier_calibration --dataset-path data/gym_xarm_pointcloud
+# 产出配置补丁（人工评审后合并，不自动生效）
+python -m evaluation.pointcloud_outlier_calibration --h5-dir data/hf_round6 \
+    --yaml config/pointcloud_k.yaml
 ```
