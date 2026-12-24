@@ -50,3 +50,39 @@ jobs:
           name: coverage-3.12
           path: coverage.xml
           if-no-files-found: warn
+
+      # 全局门槛（pyproject 77%）之外，关键模块单独设线：规则与点云写盘出错
+      # 是静默误报而不是崩溃，靠全局平均数兜不住，这里不重跑测试只读 coverage.xml
+      - name: 关键模块覆盖率门槛
+        if: matrix.python-version == '3.12'
+        run: |
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          targets = {
+              "pipeline/pointcloud/rules.py": 90.0,
+              "pipeline/pointcloud/cleaner.py": 90.0,
+              "pipeline/cleaner/util.py": 73.0,
+          }
+          root = ET.parse("coverage.xml").getroot()
+          measured = {}
+          for cls in root.iter("class"):
+              name = (cls.get("filename") or "").replace("\\", "/")
+              for key in targets:
+                  if name.endswith(key):
+                      measured[key] = float(cls.get("line-rate") or 0) * 100
+          failed = []
+          for key, need in targets.items():
+              got = measured.get(key)
+              if got is None:
+                  print(f"{key}: 未出现在 coverage.xml")
+                  failed.append(key)
+              else:
+                  print(f"{key}: {got:.1f}% (门槛 {need:.0f}%)")
+                  if got + 1e-9 < need:
+                      failed.append(key)
+          if failed:
+              print("未达标的模块: " + ", ".join(sorted(failed)))
+              sys.exit(1)
+          PY

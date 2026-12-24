@@ -63,13 +63,13 @@ lerobot-data-quality-api = "ui.api_server:main"
 lerobot-data-quality-bvh = "verticals.gait_unit.bvh_report:main"
 lerobot-data-quality-view = "verticals.gait_unit.viewer:main"
 
-# 覆盖率门槛只升不降；当前门槛低于本机基线，留出跨平台差异余量
+# 覆盖率门槛只升不降；本机基线 77.9%，留约 1 个点给跨平台差异
 [tool.coverage.run]
 branch = true
 source = ["pipeline", "adapters", "verticals", "physics_core"]
 
 [tool.coverage.report]
-fail_under = 64
+fail_under = 77
 show_missing = true
 exclude_lines = [
     "pragma: no cover",
