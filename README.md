@@ -280,7 +280,7 @@ for batch in reader.iter_batches(plan_batches(index, batch_frames=1024, shuffle=
 |---|---|
 | 3D 点云 | `[N, D]` 特征按 batch 流式质检 + 清洗：8 条几何/颜色/时序规则；邻域计数用体素哈希（`O(n²)` → `O(n·k)`，与全配对逐点一致），单帧成本 8.9 → 3.1 ms；位置度量按去重后取中位数、优先只用工作空间内点，重复点不会被误判成位移，整帧刚体漂移判 `pc_temporal_jump` → review 且不改数据；清洗按 parquet 分片并发、主进程原子替换；四档计数互斥（review 不计入保留），复核队列带 `reviewer`/`reviewed_at` 审计列；episode 跨分片时显式告警；9 类缺陷注入固化为 [tests/test_injection.py](tests/test_injection.py) |
 | 点云阈值标定 | `python -m evaluation.pointcloud_outlier_calibration --dataset-path <数据集>`（非 LeRobot 的 h5 源用 `--h5-dir`，需要 `pip install h5py`）：扫 k → 半径 → 逐帧离群比例，按「干净数据 P95 离群比例 ≤ 1%」反解最小 k，并给出「首个零超阈 k」；标定单元是单个 demo 或整个数据集（池化会让稀疏源被稠密源摊平），多来源取最大值；`--out` 落 JSON、`--yaml` 落待评审补丁，不改规则默认值；点云质检时若 `pc_outliers` 命中帧超过 10%，会自动打印这条标定命令作为提示（只提示，不改配置） |
-| 数据诊断 Agent（独立原型） | 本地独立目录 `../lerobot-agent-p0`（不进本仓库）：把质检/标定/检索能力封装为 7 个带 JSON Schema 的工具，配 tool-calling 循环、逐步 trace、job 状态机与 HTTP 外壳、token 成本统计、角色级权限与审计；接本地 Ollama 实测过 3 步诊断，文档检索带 recall@3/MRR 评估（词法基线 vs bge-m3 对照） |
+| 数据诊断 Agent（独立原型） | 本地独立目录 `../lerobot-agent-p0`（不进本仓库）：把质检/标定/检索能力封装为 8 个带 JSON Schema 的工具，配 tool-calling 循环、逐步 trace、job 状态机与 HTTP 外壳、token 成本统计、角色级权限与审计；接本地 Ollama 在公开 gym-xarm 数据集上实测，发现并修掉「抽样扫点云 0 报警就判定数据干净」的假阴性（改为先读已有质检报告，扫描自报覆盖率）；文档检索带 recall@3/MRR 评估（词法基线 vs bge-m3 对照） |
 | 数据源适配（实验） | `adapters/`：ROS Bag（`.bag` / rosbag2 / `.mcap`，`pip install lerobot-data-quality[rosbag]`）、FZMotion 动捕 CSV、MotionDecode G1 轨迹 CSV；C3D → marker 长表（`verticals.gait_unit.c3d_to_csv`，`pip install lerobot-data-quality[c3d]`） |
 | 光捕第二产线（实验） | `verticals/gait_unit/`：两级 IR、三层 Tier 规则，LAFAN1 全库校准；`lerobot-data-quality-bvh` 可直接扫描 BVH 目录出质检报告 |
 | Web Dashboard | `python ui/dashboard_server.py --dataset_path ... --output_dir ... --open`，按档位过滤、多维曲线、视频拖动预览 |
