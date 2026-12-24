@@ -153,7 +153,32 @@ def validate_pointcloud_dataset(
     LOG.info("点云质检完成：%d 帧，正常 %d / 异常 %d（error %d, warning %d）",
              validation.total_frames, validation.valid_frames, len(validation.invalid_frames),
              sev.get("error", 0), sev.get("warning", 0))
+    advise_radius_calibration(validation, root)
     return validation
+
+
+def advise_radius_calibration(
+    validation: PointCloudValidation, root: str | Path, *, threshold: float = 0.10,
+) -> float | None:
+    """离群帧占比过高时给一条标定命令提示；只提示，不改配置。
+
+    判据用「占比」而不是条数：同一规则在不同长度数据集上的条数不可比。
+    返回命中的占比（未触发时为 None），便于调用方或测试断言。
+    """
+    total = validation.total_frames
+    if total < 30:      # 帧太少时密度估计不稳，不下结论
+        return None
+    hit = sum(1 for result in validation.results.values()
+              if "pc_outliers" in result.reasons)
+    ratio = hit / total
+    if ratio <= threshold:
+        return None
+    LOG.warning(
+        "pc_outliers 命中 %d/%d 帧（%.0f%%），该源离群半径可能过紧；可跑 "
+        "python -m evaluation.pointcloud_outlier_calibration --dataset-path %s "
+        "反解 k 并生成待评审补丁（只给建议，不自动生效）",
+        hit, total, ratio * 100, root)
+    return ratio
 
 
 __all__ = [
@@ -161,6 +186,7 @@ __all__ = [
     "PointCloudFormatError",
     "PointCloudValidation",
     "ScanCache",
+    "advise_radius_calibration",
     "apply_temporal_rule",
     "build_context",
     "build_report",
