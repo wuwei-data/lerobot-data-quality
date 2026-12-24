@@ -60,6 +60,24 @@ SOURCE_COL = "__source_file"
 HEAVY_FEATURE_MIN_VALUES = 1000
 
 
+#: 已知的 codebase_version 家族。未知版本不阻断读取，但必须显式告警——
+#: 静默按最新契约解析，会把「格式漂移」伪装成「字段缺失」。
+KNOWN_CODEBASE_FAMILIES = ("v2", "v3")
+
+
+def codebase_family(version: str) -> str:
+    """把 ``codebase_version`` 归一成家族（v2 / v3 / unknown）。
+
+    v2.0 与 v2.1 的差别在视频布局，v3 换成 chunk 分片 + episodes 元数据；
+    规则层只关心家族，所以不把补丁号当分支条件。
+    """
+    text = str(version or "").strip().lower()
+    for family in KNOWN_CODEBASE_FAMILIES:
+        if text.startswith(family):
+            return family
+    return "unknown"
+
+
 class DatasetFormatError(RuntimeError):
     """目录结构不符合 LeRobot 数据集约定。"""
 
@@ -77,6 +95,8 @@ class LeRobotDatasetView:
     frames: pd.DataFrame
     video_index: dict[str, dict[tuple[int, int], Path]] = field(default_factory=dict)
     codebase_version: str = "unknown"
+    #: 版本家族（v2 / v3 / unknown），由 :func:`codebase_family` 归一
+    codebase_family: str = "unknown"
     fps: float = 30.0
     #: --max_episodes 生效时记录被截断到的数量，便于报告里如实标注
     truncated_to: int | None = None
@@ -636,6 +656,12 @@ def load_dataset(
             features = {k: v for k, v in features.items() if isinstance(v, dict)}
     fps = _safe_fps(info.get("fps") or 30.0)
     version = str(info.get("codebase_version") or "unknown")
+    family = codebase_family(version)
+    if family == "unknown":
+        LOG.warning(
+            "未识别的 codebase_version=%r（已知 %s）；按最新契约尝试读取，"
+            "字段缺失时应核对 meta/info.json 与上游格式",
+            version, "/".join(KNOWN_CODEBASE_FAMILIES))
 
     tasks = _read_tasks(root)
     data_files = _discover_data_files(root, info)
@@ -736,6 +762,7 @@ def load_dataset(
         frames=frames,
         video_index=video_index,
         codebase_version=version,
+        codebase_family=family,
         fps=fps,
         truncated_to=truncated_to,
         data_files=data_files,
