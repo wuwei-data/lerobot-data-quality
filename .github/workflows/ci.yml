@@ -66,17 +66,24 @@ jobs:
               "pipeline/cleaner/util.py": 73.0,
           }
           root = ET.parse("coverage.xml").getroot()
+          # coverage 的 source=[...] 会把 filename 裁成相对 source 根的路径
+          # （pipeline/pointcloud/rules.py 在 xml 里可能是 pointcloud/rules.py），
+          # 所以两种后缀都要接受，否则门槛会因为"找不到文件"而假失败。
           measured = {}
+          seen = []
           for cls in root.iter("class"):
               name = (cls.get("filename") or "").replace("\\", "/")
+              seen.append(name)
               for key in targets:
-                  if name.endswith(key):
+                  if name.endswith((key, key.split("/", 1)[-1])):
                       measured[key] = float(cls.get("line-rate") or 0) * 100
           failed = []
           for key, need in targets.items():
               got = measured.get(key)
               if got is None:
                   print(f"{key}: 未出现在 coverage.xml")
+                  print(f"  coverage.xml 里含该文件名的条目: "
+                        f"{[n for n in seen if n.endswith(key.split('/')[-1])][:5]}")
                   failed.append(key)
               else:
                   print(f"{key}: {got:.1f}% (门槛 {need:.0f}%)")
