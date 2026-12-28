@@ -79,3 +79,8 @@ verticals/gait_unit/*.log
 verticals/gait_unit/play_along_*.png
 reports/pytest_final.txt
 reports/scale_benchmark.json
+
+# 求职私人材料：只在本地，永不进公开仓库
+/面试话术.md
+/公司池.md
+/求职计划.md
