@@ -45,8 +45,8 @@ mujoco = ["mujoco>=3.2"]         # 仅 tools/mujoco_check_urdf.py 需要：URDF 
                                  # 安装：pip install lerobot-data-quality[mujoco]
 
 [project.urls]
-Homepage = "https://github.com/15389065619/lerobot-data-quality"
-Architecture = "https://github.com/15389065619/lerobot-data-quality/blob/main/docs/ARCHITECTURE.md"
+Homepage = "https://github.com/wuwei-data/lerobot-data-quality"
+Architecture = "https://github.com/wuwei-data/lerobot-data-quality/blob/main/docs/ARCHITECTURE.md"
 
 # console 入口：lerobot-data-quality = python main.py 的同义封装
 [project.scripts]

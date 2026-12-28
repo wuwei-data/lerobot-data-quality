@@ -1,6 +1,6 @@
 # LeRobot 训练数据平台
 
-![CI](https://github.com/15389065619/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
+![CI](https://github.com/wuwei-data/lerobot-data-quality/actions/workflows/ci.yml/badge.svg?branch=main)
 ![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
 ![tests](https://img.shields.io/badge/tests-742%20passed-brightgreen)
 ![Docker](https://img.shields.io/badge/docker-available-informational)
@@ -55,7 +55,7 @@
 ## 快速开始
 
 ```bash
-git clone https://github.com/15389065619/lerobot-data-quality && cd lerobot-data-quality
+git clone https://github.com/wuwei-data/lerobot-data-quality && cd lerobot-data-quality
 pip install -e .
 python tools/make_demo_dataset.py                                  # 生成含 13 处注入异常的演示集
 lerobot-data-quality --dataset_path demo_dataset --output_dir outputs

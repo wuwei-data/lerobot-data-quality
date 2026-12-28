@@ -4,7 +4,7 @@
 # 首次发布前的一次性配置（人工，两个平台各做一遍）：
 #   1. TestPyPI 后台 → Publishing → Add a new pending trusted publisher：
 #        PyPI Project Name: lerobot-data-quality
-#        Owner: 15389065619    Repository: lerobot-data-quality
+#        Owner: wuwei-data    Repository: lerobot-data-quality
 #        Workflow: publish.yml Environment: testpypi
 #   2. PyPI 后台同样配置一份，Environment 填 release
 #   3. GitHub 仓库 Settings → Environments 新建 testpypi 与 release（先不加 protection rules）
